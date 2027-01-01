@@ -152,7 +152,7 @@ const Contacts = () => {
         <div className="flex-auto">
           <h1 className="text-2xl font-bold text-gray-900">Contacts</h1>
           <p className="mt-2 text-sm text-gray-700">
-            Manage your property contacts, leads, and clients
+            Prospects, tenants, owners and vendors.
           </p>
         </div>
         <div className="mt-4 sm:mt-0 sm:ml-4 flex-shrink-0">

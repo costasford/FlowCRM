@@ -34,16 +34,21 @@ const PropertyDetail = () => {
   const { ui } = usePermissions();
   const [property, setProperty] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const [missing, setMissing] = useState(false);
   const [actionError, setActionError] = useState('');
   // Which dialog is open: { kind: 'property' | 'unit' | 'lease', unit?, lease? }
   const [dialog, setDialog] = useState(null);
 
   const load = useCallback(async () => {
     setLoadError('');
+    setMissing(false);
     try {
       setProperty((await propertiesAPI.getById(id)).property);
     } catch (error) {
-      setLoadError(error.response?.status === 404 ? 'This property does not exist or was removed.' : errorMessage(error, 'The property could not be loaded.'));
+      // 404: no such property. 400: the id in the address is not an id at all.
+      const gone = [400, 404].includes(error.response?.status);
+      setMissing(gone);
+      setLoadError(gone ? 'This property does not exist or was removed.' : errorMessage(error, 'The property could not be loaded.'));
     }
   }, [id]);
 
@@ -87,7 +92,7 @@ const PropertyDetail = () => {
     return (
       <div className="space-y-4">
         <Link to="/properties" className="inline-flex items-center text-sm text-blue-600 hover:text-blue-800"><ArrowLeftIcon className="h-4 w-4 mr-1" aria-hidden="true" />All properties</Link>
-        <LoadError message={loadError} onRetry={load} />
+        <LoadError message={loadError} onRetry={missing ? undefined : load} />
       </div>
     );
   }

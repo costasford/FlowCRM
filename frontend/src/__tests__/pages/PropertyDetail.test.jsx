@@ -1,0 +1,86 @@
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import PropertyDetail from '../../pages/PropertyDetail';
+import * as api from '../../utils/api';
+import { usePermissions } from '../../hooks/usePermissions';
+
+jest.mock('../../utils/api');
+jest.mock('../../hooks/usePermissions');
+
+const property = {
+  id: 'p1', name: 'Harbor View Apartments', type: 'residential',
+  addressLine1: '12 Harbor St', city: 'Oakland', state: 'CA', postalCode: '94607', notes: null, owner: null,
+  stats: { unitCount: 2, occupiedCount: 1, vacantCount: 1, occupancyRate: 50, monthlyRent: 1800, openMaintenanceCount: 0 },
+  units: [
+    { id: 'u1', label: '1A', bedrooms: 1, bathrooms: '1.0', squareFeet: 640, marketRent: '1850.00',
+      activeLease: { id: 'l1', rentAmount: '1800.00', endDate: null, tenant: { name: 'Grace Kim' } } },
+    { id: 'u2', label: '1B', bedrooms: 2, bathrooms: '1.5', squareFeet: 820, marketRent: '2300.00', activeLease: null },
+  ],
+  maintenanceRequests: []
+};
+
+const all = { canManageProperties: true, canDeleteProperties: true, canManageUnits: true, canManageLeases: true };
+const none = { canManageProperties: false, canDeleteProperties: false, canManageUnits: false, canManageLeases: false };
+
+const renderPage = () => render(
+  <MemoryRouter initialEntries={['/properties/p1']}>
+    <Routes><Route path="/properties/:id" element={<PropertyDetail />} /></Routes>
+  </MemoryRouter>
+);
+
+describe('Property page', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    api.propertiesAPI.getById.mockResolvedValue({ property });
+  });
+
+  test('shows each unit with its tenant, or as vacant', async () => {
+    usePermissions.mockReturnValue({ ui: all });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Harbor View Apartments' })).toBeInTheDocument();
+    expect(screen.getByText('Grace Kim')).toBeInTheDocument();
+    expect(screen.getByText('Month-to-month')).toBeInTheDocument();
+    expect(screen.getByText('1 bd · 1 ba · 640 sq ft')).toBeInTheDocument();
+    expect(screen.getByText('Vacant')).toBeInTheDocument();
+  });
+
+  test('a manager can end the lease on an occupied unit and start one on a vacant unit', async () => {
+    usePermissions.mockReturnValue({ ui: all });
+    renderPage();
+
+    await screen.findByText('Grace Kim');
+    expect(screen.getAllByRole('button', { name: 'End lease' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'New lease' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /Add unit/ })).toBeInTheDocument();
+  });
+
+  test('an agent sees the same page with nothing to change', async () => {
+    usePermissions.mockReturnValue({ ui: none });
+    renderPage();
+
+    await screen.findByText('Grace Kim');
+    for (const name of [/End lease/, /New lease/, /Add unit/, /^Edit$/, /^Delete$/, /Edit 1A/, /Remove 1A/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  test.each([404, 400])('a property that is not there (%i) says so, with no retry', async (status) => {
+    usePermissions.mockReturnValue({ ui: all });
+    api.propertiesAPI.getById.mockRejectedValue({ response: { status, data: { error: 'Invalid value' } } });
+    renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This property does not exist or was removed.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /All properties/ })).toHaveAttribute('href', '/properties');
+  });
+
+  test('a server error can be retried', async () => {
+    usePermissions.mockReturnValue({ ui: all });
+    api.propertiesAPI.getById.mockRejectedValue({ response: { status: 500, data: { error: 'Internal server error' } } });
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
