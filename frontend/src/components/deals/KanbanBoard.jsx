@@ -1,23 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   DndContext,
   DragOverlay,
   closestCenter,
+  pointerWithin,
+  rectIntersection,
+  getFirstCollision,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { restrictToWindowEdges } from '@dnd-kit/modifiers';
 
 import KanbanColumn from './KanbanColumn';
-import DealCard from './DealCard';
+import { DealCardView } from './DealCard';
 import { dealsAPI } from '../../utils/api';
 import AsyncErrorBoundary from '../common/AsyncErrorBoundary';
 import SectionErrorBoundary from '../common/SectionErrorBoundary';
@@ -83,9 +81,33 @@ const KanbanBoard = () => {
     fetchPipelineData();
   }, []);
 
-  const fetchPipelineData = async () => {
+  // Decides which column or card a dragged card is over. The column under the
+  // pointer wins (so a card lands where it is released); inside that column,
+  // the nearest card decides the position. Falls back to overlap when the
+  // pointer is outside every column, which keeps keyboard dragging working.
+  const collisionDetection = useCallback((args) => {
+    const underPointer = pointerWithin(args);
+    const collisions = underPointer.length > 0 ? underPointer : rectIntersection(args);
+    let overId = getFirstCollision(collisions, 'id');
+    if (overId == null) return [];
+
+    if (overId in deals) {
+      const cardIds = deals[overId].map((deal) => deal.id);
+      if (cardIds.length > 0) {
+        const nearestCard = closestCenter({
+          ...args,
+          droppableContainers: args.droppableContainers.filter((container) => cardIds.includes(container.id)),
+        })[0];
+        overId = nearestCard?.id ?? overId;
+      }
+    }
+    return [{ id: overId }];
+  }, [deals]);
+
+  // `silent` refreshes the numbers without swapping the board for a spinner.
+  const fetchPipelineData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const response = await dealsAPI.getPipeline();
       setDeals(response.pipeline);
       setStats(response.stats);
@@ -191,7 +213,8 @@ const KanbanBoard = () => {
     if (originalContainer && originalContainer !== overContainer) {
       try {
         await dealsAPI.updateStage(activeId, overContainer);
-        console.log(`Successfully updated deal ${activeId} from ${originalContainer} to ${overContainer}`);
+        // Totals and the win rate depend on which stage each deal is in.
+        await fetchPipelineData({ silent: true });
       } catch (error) {
         console.error('Failed to update deal stage:', error);
         // Revert the change on error
@@ -273,7 +296,7 @@ const KanbanBoard = () => {
       <AsyncErrorBoundary operation="loading deals pipeline" size="large">
         <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={collisionDetection}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
@@ -281,12 +304,8 @@ const KanbanBoard = () => {
       >
         <div className="flex space-x-4 overflow-x-auto pb-4">
           {DEAL_STAGES.map((stage) => (
-            <SortableContext
-              key={stage.id}
-              items={deals[stage.id]?.map(deal => deal.id) || []}
-              strategy={verticalListSortingStrategy}
-            >
-              <KanbanColumn
+            <KanbanColumn
+                key={stage.id}
                 id={stage.id}
                 title={stage.title}
                 color={stage.color}
@@ -299,12 +318,11 @@ const KanbanBoard = () => {
                   ) || 0
                 }
               />
-            </SortableContext>
           ))}
         </div>
 
         <DragOverlay>
-          {activeId ? <DealCard deal={getActiveItem()} isDragging /> : null}
+          {activeId ? <DealCardView deal={getActiveItem()} isDragging /> : null}
         </DragOverlay>
       </DndContext>
       </AsyncErrorBoundary>

@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from 'react';
+import React, { forwardRef, memo, useMemo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
@@ -10,24 +10,11 @@ import {
 } from '@heroicons/react/24/outline';
 import { getPriorityColor } from '../../utils/accessibleColors';
 
-const DealCard = memo(({ deal, isDragging = false }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging: isSortableDragging,
-  } = useSortable({
-    id: deal.id,
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isSortableDragging ? 0.5 : 1,
-  };
-
+// How a deal card looks, with no drag behaviour of its own. The board's drag
+// overlay renders this directly: if it rendered the sortable card below, two
+// elements would register under the same id and drops would land in the
+// wrong place.
+export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, ...dragProps }, ref) => {
   const formattedValue = useMemo(() => {
     if (!deal.value) return null;
     return new Intl.NumberFormat('en-US', {
@@ -51,10 +38,9 @@ const DealCard = memo(({ deal, isDragging = false }) => {
 
   return (
     <div
-      ref={setNodeRef}
+      ref={ref}
       style={style}
-      {...attributes}
-      {...listeners}
+      {...dragProps}
       className={`
         bg-white rounded-lg shadow-sm border border-gray-200 p-4 cursor-grab active:cursor-grabbing
         hover:shadow-md transition-shadow duration-200
@@ -129,6 +115,30 @@ const DealCard = memo(({ deal, isDragging = false }) => {
       </div>
     </div>
   );
+}));
+
+DealCardView.displayName = 'DealCardView';
+
+// A card on the board: the view above plus dnd-kit's sortable behaviour.
+const DealCard = memo(({ deal }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: deal.id,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return <DealCardView ref={setNodeRef} deal={deal} style={style} {...attributes} {...listeners} />;
 });
 
 DealCard.displayName = 'DealCard';

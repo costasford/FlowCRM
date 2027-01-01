@@ -13,6 +13,8 @@ const Deals = () => {
   const [showViewModal, setShowViewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedDeal, setSelectedDeal] = useState(null);
+  // Bumped after a deal is saved, so the board reloads and shows it.
+  const [boardVersion, setBoardVersion] = useState(0);
 
   useEffect(() => {
     fetchDeals();
@@ -130,7 +132,7 @@ const Deals = () => {
 
       {/* Content */}
       {viewMode === 'kanban' ? (
-        <KanbanBoard />
+        <KanbanBoard key={boardVersion} />
       ) : (
         <div className="card">
           {loading ? (
@@ -262,8 +264,9 @@ const Deals = () => {
             setShowNewDealModal(false);
             setShowEditModal(false);
             setSelectedDeal(null);
-            // Refresh the deals list
+            // Refresh the list and the board
             fetchDeals();
+            setBoardVersion((version) => version + 1);
           }}
           editDeal={showEditModal ? selectedDeal : null}
         />
