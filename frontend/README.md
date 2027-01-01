@@ -4,7 +4,7 @@ Modern React frontend for the FlowCRM property management system.
 
 ## 🚀 Live Production App
 
-**[https://costasford.github.io/FlowCRM](https://costasford.github.io/FlowCRM)**
+**[https://costasford.com/FlowCRM](https://costasford.com/FlowCRM)**
 
 This is a **production-ready CRM application** with real backend authentication. Click "Try Demo Account" for an instant pre-seeded login, or register a new account to start from scratch.
 
@@ -101,12 +101,12 @@ npm run deploy
 The build process automatically configures the correct API endpoints:
 
 - **Development**: http://localhost:3001/api
-- **Production**: https://68.183.26.83.sslip.io/api
+- **Production**: https://api.costasford.com/api
 
 ### Cross-Domain Architecture
 
-- **Frontend**: Hosted on GitHub Pages (`costasford.github.io`)
-- **Backend**: Self-hosted on a VPS (Docker Compose + Caddy), at `68.183.26.83.sslip.io`
+- **Frontend**: Hosted on GitHub Pages (`costasford.com/FlowCRM`)
+- **Backend**: Self-hosted on a VPS (Docker Compose + Caddy), at `api.costasford.com`
 - **Authentication**: localStorage JWT tokens (cross-domain compatible)
 - **CORS**: Configured for GitHub Pages ↔ self-hosted VPS communication
 

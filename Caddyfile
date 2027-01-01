@@ -2,14 +2,21 @@
 	email {$ACME_EMAIL}
 }
 
-{$API_DOMAIN} {
+# api.costasford.com is the long-term name and what both frontends use; the
+# two sslip.io names stay so old links and cached pages keep working.
+{$API_DOMAIN}, 68-183-26-83.sslip.io, api.costasford.com {
 	handle_path /leaderboard/* {
-		header Access-Control-Allow-Origin "https://costasford.github.io"
+		# Echo the Origin back if it's one of the leaderboard's sites (the
+		# header can only name one origin). localhost:8262 is the local dev
+		# server; the data is public and read-only.
+		@allowedOrigin header_regexp Origin ^(https://(costasford\.github\.io|costasford\.com|nsl\.costasford\.com)|http://localhost:8262)$
+		header @allowedOrigin Access-Control-Allow-Origin {http.request.header.Origin}
+		header Vary Origin
 		root * /srv/leaderboard
 		file_server
 	}
 
-	handle /tag-request {
+	handle /tag-request* {
 		reverse_proxy tag-request-api:3001
 	}
 

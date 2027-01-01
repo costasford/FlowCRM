@@ -27,7 +27,7 @@ services:
       DB_SSL: "false"
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: 7d
-      FRONTEND_URL: https://costasford.github.io
+      FRONTEND_URL: https://costasford.com
 
   caddy:
     image: caddy:2-alpine

@@ -68,12 +68,16 @@ app.set('trust proxy', 1);
 // Security middleware
 app.use(helmet());
 
-// CORS configuration
+// CORS configuration. The frontend is served from costasford.com/FlowCRM
+// (GitHub Pages behind a custom domain); costasford.github.io is the old
+// address and stays for anything still cached. FRONTEND_URL can add more
+// origins as a comma-separated list.
 const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:5173', // Vite dev server
+  'https://costasford.com',
   'https://costasford.github.io',
-  process.env.FRONTEND_URL
+  ...(process.env.FRONTEND_URL || '').split(',').map((origin) => origin.trim())
 ].filter(Boolean);
 
 app.use(cors({

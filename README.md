@@ -2,13 +2,13 @@
 
 A modern, full-stack Customer Relationship Management system designed for property management professionals.
 
-**[🌟 Live Demo](https://costasford.github.io/FlowCRM)** - Production-ready CRM with real backend!
+**[🌟 Live Demo](https://costasford.com/FlowCRM)** - Production-ready CRM with real backend!
 
 ### 🔐 Authentication
 This is a **production application** with real user registration and authentication.
 
 - **Fastest path**: click **"Try Demo Account"** on the login page for an instant, pre-seeded login (sample contacts, deals, and properties included).
-- **Or register your own account**: click "Register" on the [Live Demo](https://costasford.github.io/FlowCRM) to create a real account and start from scratch.
+- **Or register your own account**: click "Register" on the [Live Demo](https://costasford.com/FlowCRM) to create a real account and start from scratch.
 
 ## Features
 
@@ -100,7 +100,7 @@ This is a **production application** with real user registration and authenticat
 
 FlowCRM uses a **cross-domain architecture** optimized for production:
 
-- **Frontend**: GitHub Pages hosting at [https://costasford.github.io/FlowCRM](https://costasford.github.io/FlowCRM)
+- **Frontend**: GitHub Pages hosting at [https://costasford.com/FlowCRM](https://costasford.com/FlowCRM)
 - **Backend + Database**: Self-hosted on a VPS, both running in Docker Compose alongside a Caddy reverse proxy that terminates HTTPS
 - **Authentication**: localStorage JWT tokens for cross-domain compatibility
 
