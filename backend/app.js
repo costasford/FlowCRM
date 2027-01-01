@@ -10,6 +10,7 @@ const cookieParser = require('cookie-parser');
 
 // Import database
 const { sequelize } = require('./models');
+const { blanksToNull } = require('./middleware/cleanBody');
 
 // Import routes
 const authRoutes = require('./routes/auth');
@@ -81,6 +82,7 @@ app.use(cookieParser());
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use(blanksToNull);
 
 // Health check endpoint
 // Reports unhealthy (503) when the database cannot be reached, so a container

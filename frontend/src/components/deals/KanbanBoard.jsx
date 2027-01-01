@@ -14,10 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import {
-  restrictToVerticalAxis,
-  restrictToWindowEdges,
-} from '@dnd-kit/modifiers';
+import { restrictToWindowEdges } from '@dnd-kit/modifiers';
 
 import KanbanColumn from './KanbanColumn';
 import DealCard from './DealCard';
@@ -248,11 +245,11 @@ const KanbanBoard = () => {
       <SectionErrorBoundary section="Pipeline Statistics" size="normal">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="bg-white rounded-lg shadow p-4">
-            <p className="text-sm font-medium text-gray-600">Total Deals</p>
+            <p className="text-sm font-medium text-gray-600">Open Deals</p>
             <p className="text-2xl font-bold text-gray-900">{stats.totalDeals || 0}</p>
           </div>
           <div className="bg-white rounded-lg shadow p-4">
-            <p className="text-sm font-medium text-gray-600">Total Value</p>
+            <p className="text-sm font-medium text-gray-600">Open Value</p>
             <p className="text-2xl font-bold text-gray-900">
               {formatCurrency(stats.totalValue || 0)}
             </p>
@@ -266,9 +263,7 @@ const KanbanBoard = () => {
           <div className="bg-white rounded-lg shadow p-4">
             <p className="text-sm font-medium text-gray-600">Win Rate</p>
             <p className="text-2xl font-bold text-gray-900">
-              {stats.totalDeals > 0 
-                ? Math.round(((deals.closed_won?.length || 0) / stats.totalDeals) * 100) 
-                : 0}%
+              {stats.winRate == null ? '—' : `${stats.winRate}%`}
             </p>
           </div>
         </div>
@@ -282,7 +277,7 @@ const KanbanBoard = () => {
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
-        modifiers={[restrictToVerticalAxis, restrictToWindowEdges]}
+        modifiers={[restrictToWindowEdges]}
       >
         <div className="flex space-x-4 overflow-x-auto pb-4">
           {DEAL_STAGES.map((stage) => (

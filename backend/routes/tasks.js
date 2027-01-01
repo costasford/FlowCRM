@@ -2,8 +2,24 @@ const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Task, User, Contact, Deal } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { hasPermission } = require('../config/permissions');
+const { pick } = require('../middleware/cleanBody');
 const { Op } = require('sequelize');
 const router = express.Router();
+
+// The only columns a request may set.
+const TASK_FIELDS = ['title', 'description', 'assignedUserId', 'dueDate', 'status', 'priority', 'contactId', 'dealId', 'estimatedHours'];
+
+// Works out who a task belongs to. A task with no assignee goes to whoever is
+// creating it; giving one to somebody else needs the tasks.assign permission.
+const resolveAssignee = (req, current) => {
+  const requested = req.body.assignedUserId || current || req.user.id;
+  const changesOwner = requested !== (current || req.user.id);
+  if (changesOwner && !hasPermission(req.user.role, 'tasks.assign')) {
+    return { error: 'You can only assign tasks to yourself' };
+  }
+  return { assignedUserId: requested };
+};
 
 // Apply auth middleware to all routes
 router.use(authenticateToken);
@@ -17,34 +33,35 @@ const taskValidation = [
     .isLength({ min: 1, max: 255 })
     .withMessage('Title must be between 1 and 255 characters'),
   body('description')
-    .optional()
+    .optional({ values: 'null' })
     .isLength({ max: 2000 })
     .withMessage('Description must be less than 2000 characters'),
   body('assignedUserId')
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Assigned user ID must be a valid UUID'),
   body('dueDate')
-    .optional()
+    .optional({ values: 'null' })
     .isISO8601()
     .withMessage('Due date must be a valid date'),
   body('status')
-    .optional()
+    .optional({ values: 'null' })
     .isIn(['pending', 'in_progress', 'completed', 'cancelled'])
     .withMessage('Invalid status'),
   body('priority')
-    .optional()
+    .optional({ values: 'null' })
     .isIn(['low', 'medium', 'high', 'urgent'])
     .withMessage('Invalid priority'),
   body('contactId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Contact ID must be a valid UUID'),
   body('dealId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Deal ID must be a valid UUID'),
   body('estimatedHours')
-    .optional()
+    .optional({ values: 'null' })
     .isDecimal({ decimal_digits: '0,2' })
     .withMessage('Estimated hours must be a valid decimal number')
 ];
@@ -106,7 +123,7 @@ router.get('/', [
     const now = new Date();
     if (overdue === 'true') {
       whereClause.dueDate = { [Op.lt]: now };
-      whereClause.status = { [Op.ne]: 'completed' };
+      whereClause.status = { [Op.notIn]: ['completed', 'cancelled'] };
     }
 
     if (dueSoon === 'true') {
@@ -138,7 +155,7 @@ router.get('/', [
         }
       ],
       order: [
-        ['priority', 'ASC'], // urgent, high, medium, low
+        ['priority', 'DESC'], // the enum runs low to urgent, so DESC puts urgent first
         ['dueDate', 'ASC'],
         ['createdAt', 'DESC']
       ],
@@ -307,7 +324,12 @@ router.post('/', requirePermission('tasks.create'), taskValidation, async (req, 
       });
     }
 
-    const task = await Task.create(req.body);
+    const assignee = resolveAssignee(req);
+    if (assignee.error) {
+      return res.status(403).json({ error: assignee.error });
+    }
+
+    const task = await Task.create({ ...pick(req.body, TASK_FIELDS), ...assignee });
 
     // Load the task with associations
     const fullTask = await Task.findByPk(task.id, {
@@ -363,10 +385,16 @@ router.put('/:id', requirePermission('tasks.edit'), taskValidation, async (req, 
     }
 
     // Set completion timestamp if status changed to completed
-    const updateData = { ...req.body };
+    const assignee = resolveAssignee(req, task.assignedUserId);
+    if (assignee.error) {
+      return res.status(403).json({ error: assignee.error });
+    }
+
+    const updateData = { ...pick(req.body, TASK_FIELDS), ...assignee };
+    // A request that does not mention status leaves completion alone.
     if (req.body.status === 'completed' && task.status !== 'completed') {
       updateData.completedAt = new Date();
-    } else if (req.body.status !== 'completed') {
+    } else if (req.body.status && req.body.status !== 'completed') {
       updateData.completedAt = null;
     }
 

@@ -18,7 +18,7 @@ const Activities = () => {
   const [submitError, setSubmitError] = useState('');
   const [formData, setFormData] = useState({
     type: 'note',
-    title: '',
+    summary: '',
     description: ''
   });
 
@@ -28,7 +28,7 @@ const Activities = () => {
 
   const fetchActivities = async () => {
     try {
-      const response = await activitiesAPI.getTimeline();
+      const response = await activitiesAPI.getAll({ limit: 100 });
       setActivities(response.activities || []);
     } catch (error) {
       console.error('Failed to fetch activities:', error);
@@ -43,7 +43,7 @@ const Activities = () => {
     try {
       await activitiesAPI.create(formData);
       setShowAddModal(false);
-      setFormData({ type: 'note', title: '', description: '' });
+      setFormData({ type: 'note', summary: '', description: '' });
       fetchActivities();
     } catch (error) {
       console.error('Failed to create activity:', error);
@@ -61,8 +61,8 @@ const Activities = () => {
       email: EnvelopeIcon,
       meeting: UserGroupIcon,
       note: ChatBubbleLeftIcon,
-      task: ClockIcon,
-      appointment: CalendarIcon,
+      task_completed: ClockIcon,
+      deal_update: CalendarIcon,
     };
     const Icon = icons[type] || ChatBubbleLeftIcon;
     return Icon;
@@ -74,8 +74,8 @@ const Activities = () => {
       email: 'bg-green-100 text-green-600',
       meeting: 'bg-purple-100 text-purple-600',
       note: 'bg-gray-100 text-gray-600',
-      task: 'bg-orange-100 text-orange-600',
-      appointment: 'bg-yellow-100 text-yellow-600',
+      task_completed: 'bg-orange-100 text-orange-600',
+      deal_update: 'bg-yellow-100 text-yellow-600',
     };
     return colors[type] || 'bg-gray-100 text-gray-600';
   };
@@ -103,7 +103,7 @@ const Activities = () => {
   const groupActivitiesByDate = (activities) => {
     const grouped = {};
     activities.forEach(activity => {
-      const date = new Date(activity.createdAt).toDateString();
+      const date = new Date(activity.timestamp || activity.createdAt).toDateString();
       if (!grouped[date]) {
         grouped[date] = [];
       }
@@ -178,8 +178,7 @@ const Activities = () => {
           <option value="email">Emails</option>
           <option value="meeting">Meetings</option>
           <option value="note">Notes</option>
-          <option value="task">Tasks</option>
-          <option value="appointment">Appointments</option>
+          <option value="other">Other</option>
         </select>
       </div>
 
@@ -239,7 +238,7 @@ const Activities = () => {
                                 <div className="flex justify-between">
                                   <div className="flex-1">
                                     <p className="text-sm font-medium text-gray-900">
-                                      {activity.title}
+                                      {activity.summary}
                                     </p>
                                     <p className="text-sm text-gray-500">
                                       {activity.description}
@@ -251,13 +250,10 @@ const Activities = () => {
                                       {activity.deal && (
                                         <span className="mr-4">Deal: {activity.deal.title}</span>
                                       )}
-                                      {activity.user && (
-                                        <span>By: {activity.user.name}</span>
-                                      )}
                                     </div>
                                   </div>
                                   <div className="flex-shrink-0 text-xs text-gray-500">
-                                    {formatDateTime(activity.createdAt)}
+                                    {formatDateTime(activity.timestamp || activity.createdAt)}
                                   </div>
                                 </div>
                               </div>
@@ -304,8 +300,7 @@ const Activities = () => {
                         <option value="email">Email</option>
                         <option value="meeting">Meeting</option>
                         <option value="note">Note</option>
-                        <option value="task">Task</option>
-                        <option value="appointment">Appointment</option>
+                        <option value="other">Other</option>
                       </select>
                     </div>
                     
@@ -315,8 +310,8 @@ const Activities = () => {
                         type="text"
                         required
                         className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.title}
-                        onChange={(e) => setFormData({...formData, title: e.target.value})}
+                        value={formData.summary}
+                        onChange={(e) => setFormData({...formData, summary: e.target.value})}
                         placeholder="e.g., Called client about lease terms"
                       />
                     </div>

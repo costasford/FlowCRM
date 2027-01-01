@@ -17,23 +17,23 @@ const companyValidation = [
     .isLength({ min: 1, max: 255 })
     .withMessage('Name must be between 1 and 255 characters'),
   body('industry')
-    .optional()
+    .optional({ values: 'null' })
     .isLength({ max: 100 })
     .withMessage('Industry must be less than 100 characters'),
   body('size')
-    .optional()
+    .optional({ values: 'null' })
     .isIn(['1-10', '11-50', '51-200', '201-500', '501-1000', '1001-5000', '5000+'])
     .withMessage('Invalid company size'),
   body('location')
-    .optional()
+    .optional({ values: 'null' })
     .isLength({ max: 255 })
     .withMessage('Location must be less than 255 characters'),
   body('website')
-    .optional()
+    .optional({ values: 'null' })
     .isURL()
     .withMessage('Website must be a valid URL'),
   body('revenue')
-    .optional()
+    .optional({ values: 'null' })
     .isDecimal()
     .withMessage('Revenue must be a valid decimal number')
 ];
@@ -103,7 +103,9 @@ router.get('/', [
       ],
       order: [['name', 'ASC']],
       limit: parseInt(limit),
-      offset
+      offset,
+      // Without this the count is of joined rows (one per contact and deal).
+      distinct: true
     });
 
     // Add summary statistics for each company

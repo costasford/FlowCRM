@@ -17,11 +17,11 @@ const leadScoreValidation = [
     .isInt({ min: 0, max: 100 })
     .withMessage('Score must be between 0 and 100'),
   body('factors')
-    .optional()
+    .optional({ values: 'null' })
     .isObject()
     .withMessage('Factors must be an object'),
   body('lastCalculated')
-    .optional()
+    .optional({ values: 'null' })
     .isISO8601()
     .withMessage('Last calculated must be a valid date')
 ];

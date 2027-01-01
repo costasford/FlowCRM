@@ -49,7 +49,7 @@ export const useDashboard = () => {
         const [recentContactsResponse, recentDealsResponse, activitiesResponse] = await Promise.all([
           contactsAPI.getAll({ limit: 5, sort: 'createdAt', order: 'desc' }),
           dealsAPI.getAll({ limit: 5, sort: 'createdAt', order: 'desc' }),
-          activitiesAPI.getTimeline({ limit: 5 }),
+          activitiesAPI.getAll({ limit: 5 }),
         ]);
         
         setLoading(prev => ({ ...prev, contacts: false, deals: false, activities: false }));

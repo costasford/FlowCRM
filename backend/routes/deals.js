@@ -2,8 +2,12 @@ const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Deal, Contact, Company } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { pick } = require('../middleware/cleanBody');
 const { Op } = require('sequelize');
 const router = express.Router();
+
+// The only columns a request may set.
+const DEAL_FIELDS = ['title', 'description', 'contactId', 'companyId', 'stage', 'value', 'probability', 'closeDate', 'status', 'priority'];
 
 // Apply auth middleware to all routes
 router.use(authenticateToken);
@@ -17,33 +21,33 @@ const dealValidation = [
     .isLength({ min: 1, max: 255 })
     .withMessage('Title must be between 1 and 255 characters'),
   body('contactId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Contact ID must be a valid UUID'),
   body('companyId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Company ID must be a valid UUID'),
   body('stage')
     .isIn(['lead', 'qualified', 'proposal', 'negotiation', 'closed_won', 'closed_lost'])
     .withMessage('Invalid stage'),
   body('value')
-    .optional()
+    .optional({ values: 'null' })
     .isDecimal({ decimal_digits: '0,2' })
     .withMessage('Value must be a valid decimal number'),
   body('probability')
-    .optional()
+    .optional({ values: 'null' })
     .isInt({ min: 0, max: 100 })
     .withMessage('Probability must be between 0 and 100'),
   body('closeDate')
-    .optional()
+    .optional({ values: 'null' })
     .isISO8601()
     .withMessage('Close date must be a valid date'),
   body('status')
     .isIn(['open', 'won', 'lost', 'on_hold'])
     .withMessage('Invalid status'),
   body('priority')
-    .optional()
+    .optional({ values: 'null' })
     .isIn(['low', 'medium', 'high', 'urgent'])
     .withMessage('Invalid priority')
 ];
@@ -139,7 +143,9 @@ router.get('/', [
 router.get('/pipeline', async (req, res) => {
   try {
     const deals = await Deal.findAll({
-      where: { status: 'open' },
+      // Won and lost deals stay on the board in their own columns; only deals
+      // put on hold are left off.
+      where: { status: { [Op.ne]: 'on_hold' } },
       include: [
         {
           model: Contact,
@@ -166,10 +172,18 @@ router.get('/pipeline', async (req, res) => {
     };
 
     // Calculate statistics
+    // Totals describe the open pipeline. The win rate is won deals out of all
+    // decided deals, and null until at least one has been decided.
+    const valueOf = (list) => list.reduce((sum, deal) => sum + (parseFloat(deal.value) || 0), 0);
+    const openDeals = deals.filter(deal => deal.status === 'open');
+    const decided = pipeline.closed_won.length + pipeline.closed_lost.length;
     const stats = {
-      totalDeals: deals.length,
-      totalValue: deals.reduce((sum, deal) => sum + (parseFloat(deal.value) || 0), 0),
-      avgDealSize: deals.length > 0 ? deals.reduce((sum, deal) => sum + (parseFloat(deal.value) || 0), 0) / deals.length : 0,
+      totalDeals: openDeals.length,
+      totalValue: valueOf(openDeals),
+      avgDealSize: openDeals.length > 0 ? valueOf(openDeals) / openDeals.length : 0,
+      wonCount: pipeline.closed_won.length,
+      lostCount: pipeline.closed_lost.length,
+      winRate: decided > 0 ? Math.round((pipeline.closed_won.length / decided) * 100) : null,
       stageDistribution: Object.keys(pipeline).map(stage => ({
         stage,
         count: pipeline[stage].length,
@@ -237,7 +251,7 @@ router.post('/', requirePermission('deals.create'), dealValidation, async (req, 
       });
     }
 
-    const deal = await Deal.create(req.body);
+    const deal = await Deal.create(pick(req.body, DEAL_FIELDS));
 
     // Load the deal with associations
     const fullDeal = await Deal.findByPk(deal.id, {
@@ -287,7 +301,7 @@ router.put('/:id', requirePermission('deals.edit'), dealValidation, async (req, 
       });
     }
 
-    await deal.update(req.body);
+    await deal.update(pick(req.body, DEAL_FIELDS));
 
     // Load updated deal with associations
     const updatedDeal = await Deal.findByPk(id, {

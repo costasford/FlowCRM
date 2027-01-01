@@ -8,7 +8,8 @@
  *   admin    everything, including managing users
  *   manager  every record; may see the user list but not change it
  *   agent    may read every record and create or edit contacts, deals, tasks
- *            and activities; may not delete anything or change properties
+ *            and activities; may not delete anything, change properties, or
+ *            give a task to someone else
  */
 
 const ROLES = ['admin', 'manager', 'agent'];
@@ -22,8 +23,8 @@ const RESOURCES = ['companies', 'contacts', 'deals', 'tasks', 'activities'];
 const all = (actions) => RESOURCES.flatMap((resource) => actions.map((action) => `${resource}.${action}`));
 
 const ROLE_PERMISSIONS = {
-  admin: [...all(['view', 'create', 'edit', 'delete']), 'users.view', 'users.manage'],
-  manager: [...all(['view', 'create', 'edit', 'delete']), 'users.view'],
+  admin: [...all(['view', 'create', 'edit', 'delete']), 'tasks.assign', 'users.view', 'users.manage'],
+  manager: [...all(['view', 'create', 'edit', 'delete']), 'tasks.assign', 'users.view'],
   agent: [
     ...all(['view']),
     'contacts.create', 'contacts.edit',

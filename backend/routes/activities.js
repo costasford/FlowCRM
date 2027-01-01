@@ -2,8 +2,12 @@ const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Activity, Contact, Deal } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { pick } = require('../middleware/cleanBody');
 const { Op } = require('sequelize');
 const router = express.Router();
+
+// The only columns a request may set.
+const ACTIVITY_FIELDS = ['type', 'contactId', 'dealId', 'timestamp', 'summary', 'description', 'outcome', 'duration'];
 
 // Apply auth middleware to all routes
 router.use(authenticateToken);
@@ -14,11 +18,11 @@ const activityValidation = [
     .isIn(['call', 'email', 'meeting', 'note', 'task_completed', 'deal_update', 'other'])
     .withMessage('Invalid activity type'),
   body('contactId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Contact ID must be a valid UUID'),
   body('dealId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Deal ID must be a valid UUID'),
   body('summary')
@@ -28,15 +32,15 @@ const activityValidation = [
     .isLength({ min: 1, max: 500 })
     .withMessage('Summary must be between 1 and 500 characters'),
   body('description')
-    .optional()
+    .optional({ values: 'null' })
     .isLength({ max: 2000 })
     .withMessage('Description must be less than 2000 characters'),
   body('outcome')
-    .optional()
+    .optional({ values: 'null' })
     .isIn(['positive', 'neutral', 'negative', 'no_response'])
     .withMessage('Invalid outcome'),
   body('duration')
-    .optional()
+    .optional({ values: 'null' })
     .isInt({ min: 0 })
     .withMessage('Duration must be a positive integer (minutes)')
 ];
@@ -256,7 +260,7 @@ router.post('/', requirePermission('activities.create'), activityValidation, asy
 
     // Set timestamp if not provided
     const activityData = {
-      ...req.body,
+      ...pick(req.body, ACTIVITY_FIELDS),
       timestamp: req.body.timestamp || new Date()
     };
 
@@ -318,7 +322,7 @@ router.put('/:id', requirePermission('activities.edit'), activityValidation, asy
       });
     }
 
-    await activity.update(req.body);
+    await activity.update(pick(req.body, ACTIVITY_FIELDS));
 
     // Load updated activity with associations
     const updatedActivity = await Activity.findByPk(id, {

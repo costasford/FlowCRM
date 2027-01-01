@@ -17,28 +17,28 @@ const contactValidation = [
     .isLength({ min: 1, max: 255 })
     .withMessage('Name must be between 1 and 255 characters'),
   body('email')
-    .optional()
+    .optional({ values: 'null' })
     .isEmail()
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('phone')
-    .optional()
+    .optional({ values: 'null' })
     .isLength({ max: 20 })
     .withMessage('Phone number must be less than 20 characters'),
   body('companyId')
-    .optional()
+    .optional({ values: 'null' })
     .isUUID()
     .withMessage('Company ID must be a valid UUID'),
   body('tags')
-    .optional()
+    .optional({ values: 'null' })
     .isArray()
     .withMessage('Tags must be an array'),
   body('source')
-    .optional()
-    .isIn(['website', 'referral', 'social_media', 'cold_call', 'email_campaign', 'trade_show', 'other'])
+    .optional({ values: 'null' })
+    .isIn(['website', 'referral', 'social_media', 'cold_outreach', 'event', 'advertisement', 'other'])
     .withMessage('Invalid source value'),
   body('position')
-    .optional()
+    .optional({ values: 'null' })
     .isLength({ max: 100 })
     .withMessage('Position must be less than 100 characters')
 ];
@@ -49,7 +49,7 @@ router.get('/', [
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
   query('search').optional().trim(),
   query('companyId').optional().isUUID().withMessage('Company ID must be a valid UUID'),
-  query('source').optional().isIn(['website', 'referral', 'social_media', 'cold_call', 'email_campaign', 'trade_show', 'other']),
+  query('source').optional().isIn(['website', 'referral', 'social_media', 'cold_outreach', 'event', 'advertisement', 'other']),
   query('tags').optional()
 ], async (req, res) => {
   try {

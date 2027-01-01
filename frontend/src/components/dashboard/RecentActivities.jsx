@@ -50,11 +50,11 @@ const RecentActivities = ({ activities, formatTimeAgo }) => {
                   </div>
                 </div>
                 <div className="ml-3 flex-1">
-                  <p className="text-sm font-medium text-gray-900">{activity.title}</p>
+                  <p className="text-sm font-medium text-gray-900">{activity.summary}</p>
                   <p className="text-xs text-gray-500">{activity.contact?.name}</p>
                 </div>
                 <div className="text-xs text-gray-400">
-                  {formatTimeAgo(activity.createdAt)}
+                  {formatTimeAgo(activity.timestamp || activity.createdAt)}
                 </div>
               </div>
             );

@@ -35,7 +35,7 @@ export const activitiesAPI = {
   create: jest.fn(() => Promise.resolve({ data: {} })),
   update: jest.fn(() => Promise.resolve({ data: {} })),
   delete: jest.fn(() => Promise.resolve()),
-  getTimeline: jest.fn(() => Promise.resolve({ activities: [] })),
+  getTimeline: jest.fn(() => Promise.resolve({ timeline: {}, stats: {} })),
 };
 
 export const companiesAPI = {
