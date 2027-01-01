@@ -59,11 +59,12 @@ async function main() {
   }
 
   const { User, sequelize } = require('../models');
+  const { endSessions } = require('../config/session');
   const passwordHash = await bcrypt.hash(password, 12);
   const existing = await User.findOne({ where: { email } });
 
   if (existing) {
-    await existing.update({ passwordHash, role: 'admin', isActive: true });
+    await existing.update({ passwordHash, role: 'admin', isActive: true, ...endSessions(existing) });
     console.log(`Updated ${email}: now an active admin with the new password.`);
   } else {
     const name = process.env.ADMIN_NAME || email.split('@')[0];

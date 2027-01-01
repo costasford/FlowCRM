@@ -1,6 +1,8 @@
 const express = require('express');
-const { body, query, validationResult } = require('express-validator');
-const { Contact, LeadScore } = require('../models');
+const { body, param, query, validationResult } = require('express-validator');
+const { Contact, Lease, LeadScore, Property } = require('../models');
+const { emailRule } = require('../config/account');
+const { contains, handle, HttpError, mustBeFree } = require('../middleware/handle');
 const { pickKeeping } = require('../middleware/cleanBody');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
@@ -21,11 +23,7 @@ const contactValidation = [
     .withMessage('Name is required')
     .isLength({ min: 1, max: 255 })
     .withMessage('Name must be between 1 and 255 characters'),
-  body('email')
-    .optional({ values: 'null' })
-    .isEmail()
-    .withMessage('Please provide a valid email')
-    .normalizeEmail(),
+  emailRule(body('email').optional({ values: 'null' })),
   body('phone')
     .optional({ values: 'null' })
     .isLength({ max: 20 })
@@ -59,7 +57,8 @@ router.get('/', [
   query('search').optional().trim(),
   query('type').optional().isIn(CONTACT_TYPES),
   query('source').optional().isIn(['website', 'referral', 'social_media', 'cold_outreach', 'event', 'advertisement', 'other']),
-  query('tags').optional()
+  query('tags').optional(),
+  query('sort').optional().isIn(['name', 'createdAt'])
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -86,10 +85,10 @@ router.get('/', [
 
     if (search) {
       whereClause[Op.or] = [
-        { name: { [Op.iLike]: `%${search}%` } },
-        { email: { [Op.iLike]: `%${search}%` } },
-        { phone: { [Op.iLike]: `%${search}%` } },
-        { companyName: { [Op.iLike]: `%${search}%` } }
+        { name: contains(search) },
+        { email: contains(search) },
+        { phone: contains(search) },
+        { companyName: contains(search) }
       ];
     }
 
@@ -115,7 +114,8 @@ router.get('/', [
           attributes: ['score']
         }
       ],
-      order: [['name', 'ASC']],
+      // By name, or newest first for the dashboard's recent contacts.
+      order: [req.query.sort === 'createdAt' ? ['createdAt', 'DESC'] : ['name', 'ASC'], ['id', 'ASC']],
       limit: parseInt(limit),
       offset
     });
@@ -257,35 +257,20 @@ router.put('/:id', requirePermission('contacts.edit'), contactValidation, async 
   }
 });
 
-// DELETE /api/contacts/:id - Soft delete contact
-router.delete('/:id', requirePermission('contacts.delete'), async (req, res) => {
-  try {
-    const { id } = req.params;
+// DELETE /api/contacts/:id - hidden, not erased, so past records keep the name.
+// Someone who still rents from you or owns one of your properties must stay.
+router.delete('/:id', requirePermission('contacts.delete'), [param('id').isUUID()], handle('delete contact', async (req, res) => {
+  const contact = await Contact.findOne({ where: { id: req.params.id, isActive: true } });
+  if (!contact) throw new HttpError(404, 'Contact not found');
 
-    const contact = await Contact.findOne({
-      where: { id, isActive: true }
-    });
+  mustBeFree(`${contact.name} still has`, {
+    'active lease': await Lease.count({ where: { tenantContactId: contact.id, status: 'active' } }),
+    'draft lease': await Lease.count({ where: { tenantContactId: contact.id, status: 'draft' } }),
+    property: await Property.count({ where: { ownerContactId: contact.id, isActive: true } })
+  }, 'End the lease or change the owner first.');
 
-    if (!contact) {
-      return res.status(404).json({
-        error: 'Contact not found'
-      });
-    }
-
-    // Soft delete
-    await contact.update({ isActive: false });
-
-    res.json({
-      message: 'Contact deleted successfully'
-    });
-
-  } catch (error) {
-    console.error('Delete contact error:', error);
-    res.status(500).json({
-      error: 'Failed to delete contact',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
+  await contact.update({ isActive: false });
+  res.json({ message: 'Contact deleted successfully' });
+}));
 
 module.exports = router;

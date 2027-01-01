@@ -1,432 +1,194 @@
+'use strict';
+
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { body, query, validationResult } = require('express-validator');
-const { User } = require('../models');
-const { authenticateToken, requireManagerOrAdmin, requireAdmin } = require('../middleware/auth');
+const { body, param, query } = require('express-validator');
 const { Op } = require('sequelize');
+const { User, sequelize } = require('../models');
+const { authenticateToken, requireManagerOrAdmin, requireAdmin } = require('../middleware/auth');
+const { HttpError, handle, paging, pagination, contains } = require('../middleware/handle');
+const { pickKeeping } = require('../middleware/cleanBody');
+const { currentPasswordLimit } = require('../middleware/limits');
 const { ROLES, DEFAULT_ROLE } = require('../config/permissions');
+const { PASSWORD_SALT_ROUNDS, passwordRule, emailRule } = require('../config/account');
+const { createToken, endSessions } = require('../config/session');
+
 const router = express.Router();
+router.use(authenticateToken);
 
-const MIN_PASSWORD_LENGTH = 8;
+// What people may change about themselves, and what an admin may change about
+// someone else. Nobody can change their own role or switch themselves off, so
+// there is always at least one working admin.
+const OWN_FIELDS = ['name', 'email', 'password'];
+const ADMIN_FIELDS = [...OWN_FIELDS, 'role', 'isActive'];
 
-// The public demo login (see DEMO_ACCOUNT_EMAIL in .env.example). Its password
-// is public, so whoever is signed in as it must not be able to lock everyone
-// else out by changing its email or password.
+// The public demo login (see DEMO_ACCOUNT_EMAIL in .env.example). Anyone can
+// sign in as it, so nobody signed in as it may change it: a new password would
+// lock everyone else out, and a new name would be shown to every visitor.
 const isDemoAccount = (user) =>
   Boolean(process.env.DEMO_ACCOUNT_EMAIL) &&
   user.email.toLowerCase() === process.env.DEMO_ACCOUNT_EMAIL.toLowerCase();
 
-// Apply auth middleware to all routes
-router.use(authenticateToken);
+// Lowercased, because the same id in capitals is the same person, and the
+// routes below compare it with the id of whoever is asking.
+const validId = param('id').isUUID().withMessage('Invalid user').toLowerCase();
+const nameRule = (chain) => chain
+  .trim().notEmpty().withMessage('Name is required')
+  .isLength({ max: 255 }).withMessage('Name must be between 1 and 255 characters');
+const roleRule = body('role').optional({ values: 'null' }).isIn(ROLES).withMessage(`Role must be one of: ${ROLES.join(', ')}`);
 
-// Validation rules
-const userValidation = [
-  body('name')
-    .trim()
-    .notEmpty()
-    .withMessage('Name is required')
-    .isLength({ min: 1, max: 255 })
-    .withMessage('Name must be between 1 and 255 characters'),
-  body('email')
-    .isEmail()
-    .withMessage('Please provide a valid email')
-    .normalizeEmail(),
-  body('role')
-    .optional()
-    .isIn(ROLES)
-    .withMessage(`Role must be one of: ${ROLES.join(', ')}`),
-  body('password')
-    .optional()
-    .isLength({ min: MIN_PASSWORD_LENGTH })
-    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
-];
+const emailMustBeFree = async (email, exceptId) => {
+  const where = { email };
+  if (exceptId) where.id = { [Op.ne]: exceptId };
+  if (await User.count({ where })) throw new HttpError(409, 'User with this email already exists');
+};
 
-// GET /api/users - Get all users (managers and admins only)
+const findUser = async (id) => {
+  const user = await User.scope('withSecrets').findByPk(id);
+  if (!user) throw new HttpError(404, 'User not found');
+  return user;
+};
+
+/**
+ * Runs `change(user, transaction)` while nobody else can alter that user or the
+ * person asking. Who is asking is checked again once both are held: two admins
+ * switching each other off at the same moment must not both succeed, and an
+ * ended session must not finish what it started. Both rows are taken in one
+ * query, always in the same order, so two changes cannot block each other.
+ * Without an `id`, only the person asking is held and `user` is undefined.
+ */
+const changeUser = (req, id, change) => sequelize.transaction(async (transaction) => {
+  const people = await User.scope('withSecrets').findAll({
+    where: { id: [req.user.id, id].filter(Boolean) }, order: [['id', 'ASC']], transaction, lock: true
+  });
+  const asking = people.find((person) => person.id === req.user.id);
+  const user = people.find((person) => person.id === id);
+  if (!asking?.isActive || asking.sessionVersion !== req.user.sessionVersion) {
+    throw new HttpError(401, 'Your session has ended. Please sign in again.');
+  }
+  if (asking !== user && asking.role !== 'admin') throw new HttpError(403, 'Insufficient permissions.');
+  if (id && !user) throw new HttpError(404, 'User not found');
+  return change(user, transaction);
+});
+
+// GET /api/users - managers and admins
 router.get('/', requireManagerOrAdmin, [
-  query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
-  query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
+  query('page').optional().isInt({ min: 1 }),
+  query('limit').optional().isInt({ min: 1, max: 100 }),
   query('search').optional().trim(),
   query('role').optional().isIn(ROLES),
   query('isActive').optional().isBoolean()
-], async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        error: 'Validation failed',
-        details: errors.array()
-      });
-    }
-
-    const {
-      page = 1,
-      limit = 20,
-      search,
-      role,
-      isActive
-    } = req.query;
-
-    const offset = (parseInt(page) - 1) * parseInt(limit);
-
-    // Build where clause
-    const whereClause = {};
-
-    if (search) {
-      whereClause[Op.or] = [
-        { name: { [Op.iLike]: `%${search}%` } },
-        { email: { [Op.iLike]: `%${search}%` } }
-      ];
-    }
-
-    if (role) whereClause.role = role;
-    if (isActive !== undefined) whereClause.isActive = isActive === 'true';
-
-    const { count, rows: users } = await User.findAndCountAll({
-      where: whereClause,
-      order: [['name', 'ASC']],
-      limit: parseInt(limit),
-      offset
-    });
-
-    res.json({
-      users,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(count / parseInt(limit)),
-        totalCount: count,
-        limit: parseInt(limit)
-      }
-    });
-
-  } catch (error) {
-    console.error('Get users error:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve users',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
+], handle('retrieve users', async (req, res) => {
+  const page = paging(req.query);
+  const where = {};
+  if (req.query.search) {
+    where[Op.or] = [{ name: contains(req.query.search) }, { email: contains(req.query.search) }];
   }
-});
+  if (req.query.role) where.role = req.query.role;
+  if (req.query.isActive !== undefined) where.isActive = req.query.isActive === 'true';
 
-// GET /api/users/me - Get current user profile
-router.get('/me', async (req, res) => {
-  try {
-    res.json({
-      user: req.user.toJSON()
-    });
-  } catch (error) {
-    console.error('Get current user error:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve user profile',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
+  const { count, rows } = await User.findAndCountAll({
+    where,
+    order: [['isActive', 'DESC'], ['name', 'ASC'], ['id', 'ASC']],
+    limit: page.limit,
+    offset: page.offset
+  });
+  res.json({ users: rows, pagination: pagination(page, count) });
+}));
+
+// GET /api/users/me
+router.get('/me', handle('retrieve user profile', async (req, res) => {
+  res.json({ user: req.user });
+}));
+
+// GET /api/users/:id - managers and admins
+router.get('/:id', requireManagerOrAdmin, [validId], handle('retrieve user', async (req, res) => {
+  res.json({ user: await findUser(req.params.id) });
+}));
+
+// POST /api/users - admins
+router.post('/', requireAdmin, [
+  nameRule(body('name')),
+  emailRule(body('email')),
+  roleRule,
+  passwordRule(body('password'))
+], handle('create user', async (req, res) => {
+  const { name, email, password } = req.body;
+  await emailMustBeFree(email);
+  const passwordHash = await bcrypt.hash(password, PASSWORD_SALT_ROUNDS);
+  const user = await changeUser(req, null, (_, transaction) =>
+    User.create({ name, email, role: req.body.role || DEFAULT_ROLE, passwordHash }, { transaction }));
+  res.status(201).json({ message: 'User created successfully', user });
+}));
+
+// PUT /api/users/:id - yourself, or anyone if you are an admin
+router.put('/:id', currentPasswordLimit, [
+  validId,
+  nameRule(body('name').optional({ values: 'undefined' })),
+  emailRule(body('email').optional({ values: 'undefined' })),
+  roleRule,
+  passwordRule(body('password').optional({ values: 'null' })),
+  body('isActive').optional({ values: 'null' }).isBoolean({ strict: true }).withMessage('isActive must be a boolean')
+], handle('update user', async (req, res) => {
+  const isSelf = req.user.id === req.params.id;
+  if (!isSelf && req.user.role !== 'admin') {
+    throw new HttpError(403, 'You can only update your own profile');
   }
-});
 
-// GET /api/users/:id - Get single user (managers and admins only)
-router.get('/:id', requireManagerOrAdmin, async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const user = await User.findByPk(id);
-
-    if (!user) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
-    }
-
-    res.json({ user });
-
-  } catch (error) {
-    console.error('Get user error:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve user',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
+  const before = await findUser(req.params.id);
+  if (isSelf && isDemoAccount(before)) {
+    throw new HttpError(403, 'The demo account cannot be changed');
   }
-});
 
-// POST /api/users - Create new user (admins only)
-router.post('/', requireAdmin, userValidation, async (req, res) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        error: 'Validation failed',
-        details: errors.array()
-      });
+  const { password, ...changes } = pickKeeping(req.body, isSelf ? OWN_FIELDS : ADMIN_FIELDS, ['password', 'role', 'isActive']);
+  const changesEmail = changes.email !== undefined && changes.email !== before.email;
+
+  // Changing your own password or email needs your current password, so a
+  // borrowed session or a stolen token is not enough to take the account.
+  if (isSelf && (password || changesEmail)) {
+    const current = req.body.currentPassword;
+    if (typeof current !== 'string' || !(await bcrypt.compare(current, before.passwordHash))) {
+      throw new HttpError(400, 'Current password is incorrect');
     }
-
-    const { name, email, password, role = DEFAULT_ROLE } = req.body;
-
-    // Check if user already exists
-    const existingUser = await User.findOne({ where: { email } });
-    if (existingUser) {
-      return res.status(409).json({
-        error: 'User with this email already exists'
-      });
-    }
-
-    // Hash password
-    const saltRounds = 12;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-
-    // Create user
-    const user = await User.create({
-      name,
-      email,
-      passwordHash,
-      role
-    });
-
-    res.status(201).json({
-      message: 'User created successfully',
-      user: user.toJSON()
-    });
-
-  } catch (error) {
-    console.error('Create user error:', error);
-    res.status(500).json({
-      error: 'Failed to create user',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
   }
-});
+  if (changesEmail) await emailMustBeFree(changes.email, before.id);
 
-// PUT /api/users/:id - Update user (admins only, or self for basic info)
-router.put('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const currentUser = req.user;
+  // Hashing is slow on purpose, so it is done before the row is held.
+  if (password) changes.passwordHash = await bcrypt.hash(password, PASSWORD_SALT_ROUNDS);
 
-    // Users can only update themselves, unless they're admin
-    if (currentUser.id !== id && currentUser.role !== 'admin') {
-      return res.status(403).json({
-        error: 'You can only update your own profile'
-      });
-    }
+  const user = await changeUser(req, req.params.id, (current, transaction) => {
+    // Either way, whoever is still signed in with the old access is signed out.
+    const locksOut = password || (changes.isActive === false && current.isActive);
+    return current.update({ ...changes, ...(locksOut && endSessions(current)) }, { transaction });
+  });
+  res.json({
+    message: 'User updated successfully',
+    user,
+    // The person who changed their own password stays signed in here.
+    ...(isSelf && password && { token: createToken(user) })
+  });
+}));
 
-    // Validation - different rules for self vs admin updating others
-    const isSelfUpdate = currentUser.id === id;
-    const allowedFields = isSelfUpdate 
-      ? ['name', 'email', 'password'] 
-      : ['name', 'email', 'password', 'role', 'isActive'];
+// PUT /api/users/:id/deactivate - admins
+router.put('/:id/deactivate', requireAdmin, [validId], handle('deactivate user', async (req, res) => {
+  if (req.user.id === req.params.id) throw new HttpError(400, 'You cannot deactivate your own account');
+  const user = await changeUser(req, req.params.id, (current, transaction) =>
+    current.update({ isActive: false, ...endSessions(current) }, { transaction }));
+  res.json({ message: 'User deactivated successfully', user });
+}));
 
-    // Filter out disallowed fields
-    const updateData = {};
-    Object.keys(req.body).forEach(key => {
-      if (allowedFields.includes(key)) {
-        updateData[key] = req.body[key];
-      }
-    });
+// PUT /api/users/:id/activate - admins
+router.put('/:id/activate', requireAdmin, [validId], handle('activate user', async (req, res) => {
+  const user = await changeUser(req, req.params.id, (current, transaction) => current.update({ isActive: true }, { transaction }));
+  res.json({ message: 'User activated successfully', user });
+}));
 
-    // Validate the filtered data
-    const validationRules = [
-      body('name')
-        .optional()
-        .trim()
-        .notEmpty()
-        .withMessage('Name is required')
-        .isLength({ min: 1, max: 255 })
-        .withMessage('Name must be between 1 and 255 characters'),
-      body('email')
-        .optional()
-        .isEmail()
-        .withMessage('Please provide a valid email')
-        .normalizeEmail(),
-      body('role')
-        .optional()
-        .isIn(ROLES)
-        .withMessage(`Role must be one of: ${ROLES.join(', ')}`),
-      body('password')
-        .optional()
-        .isLength({ min: MIN_PASSWORD_LENGTH })
-        .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`),
-      body('isActive')
-        .optional()
-        .isBoolean()
-        .withMessage('isActive must be a boolean')
-    ];
-
-    // Apply validation
-    await Promise.all(validationRules.map(rule => rule.run(req)));
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        error: 'Validation failed',
-        details: errors.array()
-      });
-    }
-
-    const user = await User.scope('withSecrets').findByPk(id);
-    if (!user) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
-    }
-
-    // Changing your own password or email needs your current password, so a
-    // borrowed session or a stolen token is not enough to take the account.
-    const changesCredentials =
-      Boolean(updateData.password) ||
-      (updateData.email !== undefined && updateData.email !== user.email);
-
-    if (isSelfUpdate && changesCredentials) {
-      if (isDemoAccount(user)) {
-        return res.status(403).json({
-          error: 'The demo account\'s email and password cannot be changed'
-        });
-      }
-
-      const currentPassword = req.body.currentPassword;
-      const matches = typeof currentPassword === 'string' &&
-        await bcrypt.compare(currentPassword, user.passwordHash);
-      if (!matches) {
-        return res.status(400).json({
-          error: 'Current password is incorrect',
-          field: 'currentPassword'
-        });
-      }
-    }
-
-    // Hash password if provided
-    if (updateData.password) {
-      const saltRounds = 12;
-      updateData.passwordHash = await bcrypt.hash(updateData.password, saltRounds);
-      delete updateData.password;
-    }
-
-    // Check email uniqueness if email is being changed
-    if (updateData.email && updateData.email !== user.email) {
-      const existingUser = await User.findOne({ 
-        where: { 
-          email: updateData.email,
-          id: { [Op.ne]: id }
-        }
-      });
-      if (existingUser) {
-        return res.status(409).json({
-          error: 'User with this email already exists'
-        });
-      }
-    }
-
-    await user.update(updateData);
-
-    res.json({
-      message: 'User updated successfully',
-      user: user.toJSON()
-    });
-
-  } catch (error) {
-    console.error('Update user error:', error);
-    res.status(500).json({
-      error: 'Failed to update user',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
-
-// PUT /api/users/:id/deactivate - Deactivate user (admins only)
-router.put('/:id/deactivate', requireAdmin, async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    // Don't allow deactivating yourself
-    if (req.user.id === id) {
-      return res.status(400).json({
-        error: 'You cannot deactivate your own account'
-      });
-    }
-
-    const user = await User.findByPk(id);
-    if (!user) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
-    }
-
-    await user.update({ isActive: false });
-
-    res.json({
-      message: 'User deactivated successfully',
-      user: user.toJSON()
-    });
-
-  } catch (error) {
-    console.error('Deactivate user error:', error);
-    res.status(500).json({
-      error: 'Failed to deactivate user',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
-
-// PUT /api/users/:id/activate - Activate user (admins only)
-router.put('/:id/activate', requireAdmin, async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const user = await User.findByPk(id);
-    if (!user) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
-    }
-
-    await user.update({ isActive: true });
-
-    res.json({
-      message: 'User activated successfully',
-      user: user.toJSON()
-    });
-
-  } catch (error) {
-    console.error('Activate user error:', error);
-    res.status(500).json({
-      error: 'Failed to activate user',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
-
-// DELETE /api/users/:id - Hard delete user (admins only, use with caution)
-router.delete('/:id', requireAdmin, async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    // Don't allow deleting yourself
-    if (req.user.id === id) {
-      return res.status(400).json({
-        error: 'You cannot delete your own account'
-      });
-    }
-
-    const user = await User.findByPk(id);
-    if (!user) {
-      return res.status(404).json({
-        error: 'User not found'
-      });
-    }
-
-    // Note: This is a hard delete. In production, you might want to:
-    // 1. Check if user has associated data (tasks, activities, etc.)
-    // 2. Consider soft delete instead
-    // 3. Reassign user's tasks to someone else first
-
-    await user.destroy();
-
-    res.json({
-      message: 'User deleted successfully'
-    });
-
-  } catch (error) {
-    console.error('Delete user error:', error);
-    res.status(500).json({
-      error: 'Failed to delete user',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
+// DELETE /api/users/:id - admins. Erases the account; deactivating it instead
+// keeps the person's name on the work they did.
+router.delete('/:id', requireAdmin, [validId], handle('delete user', async (req, res) => {
+  if (req.user.id === req.params.id) throw new HttpError(400, 'You cannot delete your own account');
+  await changeUser(req, req.params.id, (current, transaction) => current.destroy({ transaction }));
+  res.json({ message: 'User deleted successfully' });
+}));
 
 module.exports = router;

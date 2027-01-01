@@ -3,10 +3,11 @@
 const express = require('express');
 const { body, param, query } = require('express-validator');
 const { Op } = require('sequelize');
-const { Property, Unit, Lease, Contact, MaintenanceRequest } = require('../models');
+const { Property, Unit, Lease, Contact, Deal, MaintenanceRequest } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { pickKeeping } = require('../middleware/cleanBody');
-const { HttpError, handle, paging, pagination, sum } = require('../middleware/handle');
+const { HttpError, handle, paging, pagination, contains, mustBeFree, sum } = require('../middleware/handle');
+const { today, daysFromNow } = require('../config/calendar');
 
 const router = express.Router();
 router.use(authenticateToken);
@@ -80,7 +81,7 @@ router.get('/', [
   const where = { isActive: true };
   if (req.query.type) where.type = req.query.type;
   if (req.query.search) {
-    const like = { [Op.iLike]: `%${req.query.search}%` };
+    const like = contains(req.query.search);
     where[Op.or] = [{ name: like }, { addressLine1: like }, { city: like }, { state: like }];
   }
 
@@ -89,7 +90,7 @@ router.get('/', [
   const { count, rows } = await Property.findAndCountAll({
     where,
     include: [{ model: Contact, as: 'owner', attributes: ['id', 'name'] }],
-    order: [['name', 'ASC']],
+    order: [['name', 'ASC'], ['id', 'ASC']],
     limit: page.limit,
     offset: page.offset
   });
@@ -124,11 +125,9 @@ router.get('/summary', handle('retrieve the portfolio summary', async (req, res)
     include: [unitsWithActiveLease(['id', 'rentAmount', 'endDate'])]
   });
   const units = properties.flatMap((property) => property.units);
-  const in60Days = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const today = new Date().toISOString().slice(0, 10);
   const expiring = units.filter((unit) => {
     const end = unit.leases[0]?.endDate;
-    return end && end >= today && end <= in60Days;
+    return end && end >= today() && end <= daysFromNow(60);
   });
   const openMaintenanceCount = await MaintenanceRequest.count({
     where: OPEN_MAINTENANCE,
@@ -195,13 +194,16 @@ router.delete('/:id', requirePermission('properties.delete'), [param('id').isUUI
   const property = await Property.findOne({ where: { id: req.params.id, isActive: true } });
   if (!property) throw new HttpError(404, 'Property not found');
 
-  const activeLeases = await Lease.count({
-    where: { status: 'active' },
+  const leases = (status) => Lease.count({
+    where: { status },
     include: [{ model: Unit, as: 'unit', where: { propertyId: property.id }, attributes: [] }]
   });
-  if (activeLeases > 0) {
-    throw new HttpError(409, `This property has ${activeLeases} active lease${activeLeases === 1 ? '' : 's'}. End them first.`);
-  }
+  mustBeFree('This property still has', {
+    'active lease': await leases('active'),
+    'draft lease': await leases('draft'),
+    'open deal': await Deal.count({ where: { propertyId: property.id, status: 'open' } }),
+    'open maintenance request': await MaintenanceRequest.count({ where: { propertyId: property.id, ...OPEN_MAINTENANCE } })
+  }, 'Close them first.');
 
   await property.update({ isActive: false });
   res.json({ message: 'Property deleted successfully' });

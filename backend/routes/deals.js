@@ -13,6 +13,7 @@ const WHERE = [
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { pick } = require('../middleware/cleanBody');
 const { Op } = require('sequelize');
+const { contains } = require('../middleware/handle');
 const router = express.Router();
 
 // The only columns a request may set.
@@ -103,8 +104,10 @@ router.get('/', [
 
     if (search) {
       whereClause[Op.or] = [
-        { title: { [Op.iLike]: `%${search}%` } },
-        { description: { [Op.iLike]: `%${search}%` } }
+        { title: contains(search) },
+        { description: contains(search) },
+        { '$contact.name$': contains(search) },
+        { '$property.name$': contains(search) }
       ];
     }
 
@@ -124,7 +127,8 @@ router.get('/', [
         },
         ...WHERE
       ],
-      order: [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'ASC']],
+      subQuery: false, // lets the search look at the contact and property
       limit: parseInt(limit),
       offset
     });

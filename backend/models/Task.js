@@ -46,7 +46,7 @@ module.exports = (sequelize, DataTypes) => {
       }
     },
     dueDate: {
-      type: DataTypes.DATE,
+      type: DataTypes.DATEONLY,
       allowNull: true
     },
     status: {

@@ -4,12 +4,13 @@
  * Web forms send an untouched optional field as an empty string. Left alone,
  * '' fails checks like "is a date" or "is a UUID" and, if it got past them,
  * would be stored as an empty value where the database expects none. Turning
- * blanks into null lets every optional field be skipped cleanly.
+ * blanks into null lets every optional field be skipped cleanly. Spaces in a
+ * password are characters like any other, so only an empty one counts as blank.
  */
 const blanksToNull = (req, res, next) => {
   if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
     for (const [key, value] of Object.entries(req.body)) {
-      if (typeof value === 'string' && value.trim() === '') {
+      if (typeof value === 'string' && (/password/i.test(key) ? value : value.trim()) === '') {
         req.body[key] = null;
       }
     }

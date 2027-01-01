@@ -1,13 +1,14 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
-const { User } = require('../models');
+const { Op } = require('sequelize');
+const { User, sequelize } = require('../models');
 const { DEFAULT_ROLE } = require('../config/permissions');
+const { PASSWORD_SALT_ROUNDS, passwordRule, emailRule } = require('../config/account');
+const { createToken, endSessions } = require('../config/session');
+const { authenticateToken } = require('../middleware/auth');
 const router = express.Router();
-
-const MIN_PASSWORD_LENGTH = 8;
 
 // Reset tokens are stored hashed, like passwords: someone who can read the
 // database (or a backup of it) must not be able to use one.
@@ -25,39 +26,16 @@ const registerValidation = [
     .withMessage('Name is required')
     .isLength({ min: 1, max: 255 })
     .withMessage('Name must be between 1 and 255 characters'),
-  body('email')
-    .isEmail()
-    .withMessage('Please provide a valid email')
-    .normalizeEmail(),
-  body('password')
-    .isLength({ min: MIN_PASSWORD_LENGTH })
-    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
+  emailRule(body('email')),
+  passwordRule(body('password'))
 ];
 
 const loginValidation = [
-  body('email')
-    .isEmail()
-    .withMessage('Please provide a valid email')
-    .normalizeEmail(),
+  emailRule(body('email')),
   body('password')
     .notEmpty()
     .withMessage('Password is required')
 ];
-
-// Helper function to generate JWT
-const generateToken = (user) => {
-  return jwt.sign(
-    { 
-      userId: user.id,
-      email: user.email,
-      role: user.role
-    },
-    process.env.JWT_SECRET,
-    { 
-      expiresIn: process.env.JWT_EXPIRES_IN || '7d'
-    }
-  );
-};
 
 // POST /api/auth/register - Register new user
 router.post('/register', registerValidation, async (req, res) => {
@@ -86,8 +64,7 @@ router.post('/register', registerValidation, async (req, res) => {
     }
 
     // Hash password
-    const saltRounds = 12;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
+    const passwordHash = await bcrypt.hash(password, PASSWORD_SALT_ROUNDS);
 
     // Create user
     const user = await User.create({
@@ -98,7 +75,7 @@ router.post('/register', registerValidation, async (req, res) => {
     });
 
     // Generate token
-    const token = generateToken(user);
+    const token = createToken(user);
 
     // Update last login
     await user.update({ lastLoginAt: new Date() });
@@ -149,7 +126,7 @@ router.post('/login', loginValidation, async (req, res) => {
     }
 
     // Generate token
-    const token = generateToken(user);
+    const token = createToken(user);
 
     // Update last login
     await user.update({ lastLoginAt: new Date() });
@@ -170,41 +147,8 @@ router.post('/login', loginValidation, async (req, res) => {
 });
 
 // GET /api/auth/me - Get current user profile
-router.get('/me', async (req, res) => {
-  try {
-    // Try to get token from cookie first, then fallback to Authorization header
-    let token = req.cookies?.authToken;
-    
-    if (!token) {
-      const authHeader = req.headers.authorization;
-      token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
-    }
-
-    if (!token) {
-      return res.status(401).json({
-        error: 'No token provided'
-      });
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findByPk(decoded.userId);
-
-    if (!user || !user.isActive) {
-      return res.status(401).json({
-        error: 'Invalid token'
-      });
-    }
-
-    res.json({
-      user: user.toJSON()
-    });
-
-  } catch (error) {
-    console.error('Get profile error:', error);
-    res.status(401).json({
-      error: 'Invalid token'
-    });
-  }
+router.get('/me', authenticateToken, (req, res) => {
+  res.json({ user: req.user });
 });
 
 // POST /api/auth/logout - Logout user (localStorage handles token removal)
@@ -218,10 +162,7 @@ router.post('/logout', (req, res) => {
 
 // POST /api/auth/forgot-password - Request password reset
 router.post('/forgot-password', [
-  body('email')
-    .isEmail()
-    .withMessage('Please provide a valid email')
-    .normalizeEmail()
+  emailRule(body('email'))
 ], async (req, res) => {
   try {
     // Check for validation errors
@@ -276,9 +217,7 @@ router.post('/reset-password', [
   body('token')
     .notEmpty()
     .withMessage('Reset token is required'),
-  body('password')
-    .isLength({ min: MIN_PASSWORD_LENGTH })
-    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
+  passwordRule(body('password'))
 ], async (req, res) => {
   try {
     // Check for validation errors
@@ -292,33 +231,32 @@ router.post('/reset-password', [
 
     const { token, password } = req.body;
 
-    // Find user with valid reset token
-    const user = await User.findOne({
+    const findByToken = (options) => User.findOne({
       where: {
         passwordResetToken: hashResetToken(String(token)),
-        passwordResetTokenExpires: {
-          [require('sequelize').Op.gt]: new Date()
-        },
+        passwordResetTokenExpires: { [Op.gt]: new Date() },
         isActive: true
-      }
+      },
+      ...options
     });
+    const refuse = () => res.status(400).json({ error: 'Invalid or expired reset token' });
 
-    if (!user) {
-      return res.status(400).json({
-        error: 'Invalid or expired reset token'
-      });
-    }
+    if (!(await findByToken())) return refuse();
+    const passwordHash = await bcrypt.hash(password, PASSWORD_SALT_ROUNDS);
 
-    // Hash new password
-    const saltRounds = 12;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-
-    // Update password and clear reset token
-    await user.update({
-      passwordHash,
-      passwordResetToken: null,
-      passwordResetTokenExpires: null
+    // Look again while holding the row, so a token works once and a change made
+    // during the hashing is not lost. Then set the password, clear the token,
+    // and sign out every open session.
+    const changed = await sequelize.transaction(async (transaction) => {
+      const user = await findByToken({ transaction, lock: true });
+      return user && user.update({
+        passwordHash,
+        ...endSessions(user),
+        passwordResetToken: null,
+        passwordResetTokenExpires: null
+      }, { transaction });
     });
+    if (!changed) return refuse();
 
     res.json({
       message: 'Password reset successfully'

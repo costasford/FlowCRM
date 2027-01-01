@@ -10,5 +10,6 @@ process.env.DB_USER = process.env.DB_USER || 'flowcrm_test';
 process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'flowcrm_test';
 process.env.DB_NAME_TEST = process.env.DB_NAME_TEST || 'flowcrm_test';
 process.env.DEMO_ACCOUNT_EMAIL = 'demo@example.test';
+process.env.APP_TIMEZONE = 'UTC';
 // High enough that ordinary tests never hit it; rateLimit.test.js lowers it.
 process.env.AUTH_RATE_LIMIT_MAX = process.env.AUTH_RATE_LIMIT_MAX || '1000';

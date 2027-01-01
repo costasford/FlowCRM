@@ -60,6 +60,12 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.BOOLEAN,
       defaultValue: true
     },
+    // See config/session.js: a token from an earlier version no longer works.
+    sessionVersion: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0
+    },
     lastLoginAt: {
       type: DataTypes.DATE,
       allowNull: true

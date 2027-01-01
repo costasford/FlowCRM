@@ -6,7 +6,7 @@ const { Op } = require('sequelize');
 const { Property, Unit, Contact, User, MaintenanceRequest, sequelize } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { pickKeeping } = require('../middleware/cleanBody');
-const { HttpError, handle, paging, pagination } = require('../middleware/handle');
+const { HttpError, handle, paging, pagination, contains } = require('../middleware/handle');
 
 const router = express.Router();
 router.use(authenticateToken);
@@ -41,20 +41,31 @@ const details = [
   { model: User, as: 'assignedUser', attributes: ['id', 'name'] }
 ];
 
-/** Every record a request points at must exist, and the unit must be in the property. */
-const checkLinks = async (data) => {
-  if (!(await Property.findOne({ where: { id: data.propertyId, isActive: true } }))) {
+/**
+ * Every record the request points at must exist. On an update, `current` is the
+ * saved request: links that are not changing are not checked again, so a vendor
+ * who has since been deleted does not stop the job from being completed. The
+ * place is checked again when finished work is reopened, because a property can
+ * be removed once its requests are closed.
+ */
+const checkLinks = async (data, current = {}) => {
+  const changed = (field) => data[field] && data[field] !== current[field];
+  const isOpen = (status) => !['completed', 'cancelled'].includes(status);
+  const reopened = Boolean(current.id) && !isOpen(current.status) && isOpen(data.status || current.status);
+  const checkPlace = reopened || changed('propertyId') || changed('unitId');
+  if (checkPlace && !(await Property.findOne({ where: { id: data.propertyId, isActive: true } }))) {
     throw new HttpError(400, 'Property not found');
   }
-  if (data.unitId && !(await Unit.findOne({ where: { id: data.unitId, propertyId: data.propertyId, isActive: true } }))) {
+  const unitId = data.unitId === undefined ? current.unitId : data.unitId;
+  if (unitId && checkPlace && !(await Unit.findOne({ where: { id: unitId, propertyId: data.propertyId, isActive: true } }))) {
     throw new HttpError(400, 'That unit is not part of this property');
   }
   for (const field of ['requestedByContactId', 'vendorContactId']) {
-    if (data[field] && !(await Contact.findOne({ where: { id: data[field], isActive: true } }))) {
+    if (changed(field) && !(await Contact.findOne({ where: { id: data[field], isActive: true } }))) {
       throw new HttpError(400, 'Contact not found');
     }
   }
-  if (data.assignedUserId && !(await User.findOne({ where: { id: data.assignedUserId, isActive: true } }))) {
+  if (changed('assignedUserId') && !(await User.findOne({ where: { id: data.assignedUserId, isActive: true } }))) {
     throw new HttpError(400, 'Assignee not found');
   }
 };
@@ -82,8 +93,10 @@ router.get('/', [
   if (req.query.priority) where.priority = req.query.priority;
   if (req.query.propertyId) where.propertyId = req.query.propertyId;
   if (req.query.search) {
-    const like = { [Op.iLike]: `%${req.query.search}%` };
-    where[Op.or] = [{ title: like }, { description: like }];
+    const like = contains(req.query.search);
+    where[Op.or] = [
+      { title: like }, { description: like }, { '$property.name$': like }, { '$unit.label$': like }, { '$vendor.name$': like }
+    ];
   }
 
   const { count, rows } = await MaintenanceRequest.findAndCountAll({
@@ -93,8 +106,10 @@ router.get('/', [
     order: [
       [sequelize.literal(`CASE "MaintenanceRequest"."status" WHEN 'open' THEN 0 WHEN 'in_progress' THEN 0 ELSE 1 END`), 'ASC'],
       [sequelize.literal(`CASE "MaintenanceRequest"."priority" WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END`), 'ASC'],
-      ['createdAt', 'ASC']
+      ['createdAt', 'ASC'],
+      ['id', 'ASC']
     ],
+    subQuery: false, // lets the search look at the property, unit and vendor
     limit: page.limit,
     offset: page.offset,
     distinct: true
@@ -126,7 +141,7 @@ router.put('/:id', requirePermission('maintenance.edit'), [param('id').isUUID(),
   const request = await MaintenanceRequest.findByPk(req.params.id);
   if (!request) throw new HttpError(404, 'Maintenance request not found');
   const data = pickKeeping(req.body, REQUEST_FIELDS, ['priority', 'status']);
-  await checkLinks(data);
+  await checkLinks(data, request);
   await request.update({ ...data, completedAt: completion(data.status || request.status, request) });
   res.json({
     message: 'Maintenance request updated successfully',

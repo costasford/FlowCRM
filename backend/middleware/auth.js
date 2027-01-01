@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 const { hasPermission, normalizeRole } = require('../config/permissions');
+const { isCurrentSession } = require('../config/session');
 
 const authenticateToken = async (req, res, next) => {
   try {
@@ -23,7 +24,7 @@ const authenticateToken = async (req, res, next) => {
     
     // Find the user
     const user = await User.findByPk(decoded.userId);
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || !isCurrentSession(decoded, user)) {
       return res.status(401).json({ 
         error: 'Invalid token or user not found.' 
       });

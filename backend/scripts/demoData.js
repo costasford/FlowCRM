@@ -8,8 +8,9 @@
  * Used by the seeder (`npm run seed`) and by `npm run reset-demo`.
  */
 
+const { daysFromNow: date } = require('../config/calendar');
+
 const day = (offset) => new Date(Date.now() + offset * 24 * 60 * 60 * 1000);
-const date = (offset) => day(offset).toISOString().slice(0, 10);
 
 const PROPERTIES = [
   {
@@ -199,7 +200,7 @@ async function loadDemoData(db, { userId, transaction } = {}) {
 
   for (const [title, priority, status, due, contact, deal] of TASKS) {
     await db.Task.create({
-      title, priority, status, dueDate: day(due), assignedUserId: userId,
+      title, priority, status, dueDate: date(due), assignedUserId: userId,
       contactId: find(contacts, contact, 'contact'), dealId: find(deals, deal, 'deal'),
       completedAt: status === 'completed' ? day(due) : null
     }, options);

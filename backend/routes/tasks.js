@@ -4,8 +4,12 @@ const { Task, User, Contact, Deal } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { hasPermission } = require('../config/permissions');
 const { pick } = require('../middleware/cleanBody');
-const { Op } = require('sequelize');
+const { Op, literal } = require('sequelize');
+const { contains } = require('../middleware/handle');
+const { today, daysFromNow } = require('../config/calendar');
 const router = express.Router();
+
+const FINISHED = ['completed', 'cancelled'];
 
 // The only columns a request may set.
 const TASK_FIELDS = ['title', 'description', 'assignedUserId', 'dueDate', 'status', 'priority', 'contactId', 'dealId', 'estimatedHours'];
@@ -71,7 +75,7 @@ router.get('/', [
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
   query('search').optional().trim(),
-  query('status').optional().isIn(['pending', 'in_progress', 'completed', 'cancelled']),
+  query('status').optional().isIn(['pending', 'in_progress', 'completed', 'cancelled', 'active']),
   query('priority').optional().isIn(['low', 'medium', 'high', 'urgent']),
   query('assignedUserId').optional().isUUID(),
   query('contactId').optional().isUUID(),
@@ -108,31 +112,32 @@ router.get('/', [
 
     if (search) {
       whereClause[Op.or] = [
-        { title: { [Op.iLike]: `%${search}%` } },
-        { description: { [Op.iLike]: `%${search}%` } }
+        { title: contains(search) },
+        { description: contains(search) },
+        { '$contact.name$': contains(search) }
       ];
     }
 
-    if (status) whereClause.status = status;
+    // 'active' is shorthand for everything still to be done.
+    if (status === 'active') whereClause.status = { [Op.notIn]: FINISHED };
+    else if (status) whereClause.status = status;
     if (priority) whereClause.priority = priority;
     if (assignedUserId) whereClause.assignedUserId = assignedUserId;
     if (contactId) whereClause.contactId = contactId;
     if (dealId) whereClause.dealId = dealId;
 
     // Special date filters
-    const now = new Date();
+    // Due dates are calendar days ("2027-03-05"), so they compare as text.
+    const currentDay = today();
+    const nextWeek = daysFromNow(7);
     if (overdue === 'true') {
-      whereClause.dueDate = { [Op.lt]: now };
-      whereClause.status = { [Op.notIn]: ['completed', 'cancelled'] };
+      whereClause.dueDate = { [Op.lt]: currentDay };
+      whereClause.status = { [Op.notIn]: FINISHED };
     }
 
     if (dueSoon === 'true') {
-      const weekFromNow = new Date();
-      weekFromNow.setDate(weekFromNow.getDate() + 7);
-      whereClause.dueDate = { 
-        [Op.between]: [now, weekFromNow] 
-      };
-      whereClause.status = { [Op.ne]: 'completed' };
+      whereClause.dueDate = { [Op.between]: [currentDay, nextWeek] };
+      whereClause.status = { [Op.notIn]: FINISHED };
     }
 
     const { count, rows: tasks } = await Task.findAndCountAll({
@@ -155,10 +160,13 @@ router.get('/', [
         }
       ],
       order: [
+        [literal(`"Task"."status" IN ('completed', 'cancelled')`), 'ASC'], // work still to do first
+        ['dueDate', 'ASC'], // overdue at the top; tasks without a date come last
         ['priority', 'DESC'], // the enum runs low to urgent, so DESC puts urgent first
-        ['dueDate', 'ASC'],
-        ['createdAt', 'DESC']
+        ['createdAt', 'DESC'],
+        ['id', 'ASC']
       ],
+      subQuery: false, // lets the search look at the contact
       limit: parseInt(limit),
       offset
     });
@@ -166,14 +174,9 @@ router.get('/', [
     // Add computed fields
     const tasksWithStatus = tasks.map(task => {
       const taskData = task.toJSON();
-      const now = new Date();
-      
-      taskData.isOverdue = taskData.dueDate && new Date(taskData.dueDate) < now && taskData.status !== 'completed';
-      taskData.isDueSoon = taskData.dueDate && 
-        new Date(taskData.dueDate) >= now && 
-        new Date(taskData.dueDate) <= new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) &&
-        taskData.status !== 'completed';
-      
+      const open = Boolean(taskData.dueDate) && !FINISHED.includes(taskData.status);
+      taskData.isOverdue = open && taskData.dueDate < currentDay;
+      taskData.isDueSoon = open && taskData.dueDate >= currentDay && taskData.dueDate <= nextWeek;
       return taskData;
     });
 
@@ -200,10 +203,6 @@ router.get('/', [
 router.get('/dashboard', async (req, res) => {
   try {
     const userId = req.user.id;
-    const now = new Date();
-    const weekFromNow = new Date();
-    weekFromNow.setDate(weekFromNow.getDate() + 7);
-
     // Get task counts
     const [totalTasks, pendingTasks, inProgressTasks, completedTasks, overdueTasks, dueSoonTasks] = await Promise.all([
       Task.count({ where: { assignedUserId: userId } }),
@@ -213,15 +212,15 @@ router.get('/dashboard', async (req, res) => {
       Task.count({ 
         where: { 
           assignedUserId: userId,
-          dueDate: { [Op.lt]: now },
-          status: { [Op.ne]: 'completed' }
+          dueDate: { [Op.lt]: today() },
+          status: { [Op.notIn]: FINISHED }
         } 
       }),
       Task.count({ 
         where: { 
           assignedUserId: userId,
-          dueDate: { [Op.between]: [now, weekFromNow] },
-          status: { [Op.ne]: 'completed' }
+          dueDate: { [Op.between]: [today(), daysFromNow(7)] },
+          status: { [Op.notIn]: FINISHED }
         } 
       })
     ]);
@@ -230,7 +229,7 @@ router.get('/dashboard', async (req, res) => {
     const recentTasks = await Task.findAll({
       where: { 
         assignedUserId: userId,
-        status: { [Op.ne]: 'completed' }
+        status: { [Op.notIn]: FINISHED }
       },
       include: [
         {
@@ -245,7 +244,7 @@ router.get('/dashboard', async (req, res) => {
         }
       ],
       order: [
-        ['priority', 'ASC'],
+        ['priority', 'DESC'], // urgent first
         ['dueDate', 'ASC'],
         ['createdAt', 'DESC']
       ],

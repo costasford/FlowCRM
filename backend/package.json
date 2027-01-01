@@ -11,7 +11,7 @@
     "reset-db": "npx sequelize-cli db:drop && npx sequelize-cli db:create && npm run migrate && npm run seed",
     "build": "echo 'Build complete - migrations will run at startup'",
     "test": "jest --runInBand",
-    "test:db": "docker run --rm -d --name flowcrm-test-db -e POSTGRES_USER=flowcrm_test -e POSTGRES_PASSWORD=flowcrm_test -e POSTGRES_DB=flowcrm_test -p 127.0.0.1:55432:5432 postgres:16-alpine",
+    "test:db": "docker run --rm -d --name flowcrm-test-db -e POSTGRES_USER=flowcrm_test -e POSTGRES_PASSWORD=flowcrm_test -e POSTGRES_DB=flowcrm_test -p 127.0.0.1:55432:5432 postgres:16-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off",
     "create-admin": "node scripts/create-admin.js",
     "reset-demo": "node scripts/reset-demo.js"
   },

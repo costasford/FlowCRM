@@ -5,12 +5,12 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
 const cookieParser = require('cookie-parser');
 
 // Import database
 const { sequelize } = require('./models');
 const { blanksToNull } = require('./middleware/cleanBody');
+const { apiLimit, signInLimit } = require('./middleware/limits');
 
 // Import routes
 const authRoutes = require('./routes/auth');
@@ -50,29 +50,8 @@ app.use(cors({
   credentials: true
 }));
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  // 100 was too low for real interactive use - a single dashboard load
-  // alone fires 5+ requests, so normal browsing across a few pages
-  // exhausted this within a couple minutes for any visitor, not just
-  // heavy testing.
-  max: 500,
-  message: 'Too many requests from this IP, please try again later.'
-});
-app.use('/api/', limiter);
-
-// Sign-in, sign-up and password reset get a much tighter limit than the rest
-// of the API, so passwords cannot be guessed at speed. AUTH_RATE_LIMIT_MAX
-// exists so the test suite can turn the limit down and prove it works.
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: () => parseInt(process.env.AUTH_RATE_LIMIT_MAX, 10) || 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many attempts. Please wait a few minutes and try again.' }
-});
-app.use(['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password'], authLimiter);
+app.use('/api/', apiLimit);
+app.use(['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password'], signInLimit);
 
 // Logging (quiet under test)
 if (process.env.NODE_ENV !== 'test') {

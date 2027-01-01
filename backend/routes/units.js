@@ -3,10 +3,10 @@
 const express = require('express');
 const { body, param, query } = require('express-validator');
 const { Op, fn, col, where: sqlWhere } = require('sequelize');
-const { Property, Unit, Lease, Contact } = require('../models');
+const { Property, Unit, Lease, Contact, Deal, MaintenanceRequest } = require('../models');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { pick } = require('../middleware/cleanBody');
-const { HttpError, handle } = require('../middleware/handle');
+const { HttpError, handle, mustBeFree } = require('../middleware/handle');
 
 const router = express.Router();
 router.use(authenticateToken);
@@ -99,9 +99,12 @@ router.put('/:id', requirePermission('units.edit'), [param('id').isUUID(), ...un
 router.delete('/:id', requirePermission('units.delete'), [param('id').isUUID()], handle('delete the unit', async (req, res) => {
   const unit = await Unit.findOne({ where: { id: req.params.id, isActive: true } });
   if (!unit) throw new HttpError(404, 'Unit not found');
-  if (await Lease.count({ where: { unitId: unit.id, status: 'active' } })) {
-    throw new HttpError(409, 'This unit has an active lease. End the lease first.');
-  }
+  mustBeFree('This unit still has', {
+    'active lease': await Lease.count({ where: { unitId: unit.id, status: 'active' } }),
+    'draft lease': await Lease.count({ where: { unitId: unit.id, status: 'draft' } }),
+    'open deal': await Deal.count({ where: { unitId: unit.id, status: 'open' } }),
+    'open maintenance request': await MaintenanceRequest.count({ where: { unitId: unit.id, status: { [Op.in]: ['open', 'in_progress'] } } })
+  }, 'Close them first.');
 
   await unit.update({ isActive: false });
   res.json({ message: 'Unit deleted successfully' });

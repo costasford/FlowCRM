@@ -97,8 +97,10 @@ describe('changing your own account', () => {
     expect(other.status).toBe(403);
   });
 
-  test('the public demo account cannot change its email or password', async () => {
+  test('the public demo account cannot change its name, email or password', async () => {
     const demo = await createUser({ email: process.env.DEMO_ACCOUNT_EMAIL });
+
+    expect((await selfUpdate(demo, { name: 'Something rude' })).status).toBe(403);
 
     const password = await selfUpdate(demo, { password: 'a-brand-new-password', currentPassword: PASSWORD });
     const email = await selfUpdate(demo, { email: 'taken-over@example.test', currentPassword: PASSWORD });

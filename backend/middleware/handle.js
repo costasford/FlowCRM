@@ -1,6 +1,7 @@
 'use strict';
 
 const { validationResult } = require('express-validator');
+const { Op } = require('sequelize');
 
 /** Thrown by a route to answer with a specific status and message. */
 class HttpError extends Error {
@@ -55,7 +56,27 @@ const pagination = ({ page, limit }, count) => ({
   limit
 });
 
+/** A condition that matches text containing `term`, ignoring capitals. % and _ are ordinary characters. */
+const contains = (term) => ({ [Op.iLike]: `%${String(term).replace(/[\\%_]/g, '\\$&')}%` });
+
+/** "1 open deal", "3 open deals", "2 properties". */
+const countOf = (count, noun) => `${count} ${count === 1 ? noun : `${noun}s`.replace(/ys$/, 'ies')}`;
+
+/** ["a", "b", "c"] as "a, b and c". */
+const listOf = (items) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+/**
+ * Refuses (409) to remove a record while work is still attached to it.
+ * `counts` maps a noun to how many there are, e.g. { 'open deal': 2 }.
+ */
+const mustBeFree = (what, counts, advice) => {
+  const attached = Object.entries(counts).filter(([, count]) => count > 0).map(([noun, count]) => countOf(count, noun));
+  if (attached.length === 0) return;
+  const total = sum(Object.values(counts));
+  throw new HttpError(409, `${what} ${listOf(attached)}. ${total === 1 ? advice.replace('them', 'it') : advice}`);
+};
+
 /** Sums money values that arrive from the database as strings. */
 const sum = (values) => Math.round(values.reduce((total, value) => total + (parseFloat(value) || 0), 0) * 100) / 100;
 
-module.exports = { HttpError, handle, paging, pagination, sum };
+module.exports = { HttpError, handle, paging, pagination, contains, mustBeFree, sum };

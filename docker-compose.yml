@@ -28,9 +28,11 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: 7d
       FRONTEND_URL: https://costasford.com
+      # Whose calendar decides what is due or ends "today".
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Los_Angeles}
       # The public demo login, if the sample data was seeded. Whoever is signed
       # in as it cannot change its email or password. Leave empty for none.
-      DEMO_ACCOUNT_EMAIL: ${DEMO_ACCOUNT_EMAIL:-agent@flowcrm.com}
+      DEMO_ACCOUNT_EMAIL: ${DEMO_ACCOUNT_EMAIL-agent@flowcrm.com}
 
   caddy:
     image: caddy:2-alpine
