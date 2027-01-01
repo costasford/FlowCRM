@@ -29,7 +29,7 @@ curl -fsSL https://get.docker.com | sh
 git clone https://github.com/costasford/FlowCRM.git
 cd FlowCRM
 cp .env.example .env
-nano .env   # fill in POSTGRES_PASSWORD, JWT_SECRET, API_DOMAIN, ACME_EMAIL
+nano .env   # fill in POSTGRES_PASSWORD, JWT_SECRET, API_DOMAIN, ACME_EMAIL, APP_TIMEZONE
 ```
 
 Generate strong random values instead of typing your own:
@@ -105,8 +105,41 @@ npm run deploy
 
 - **Logs**: `docker compose logs -f backend`
 - **Update after a code change**: `git pull && docker compose up -d --build`
-- **Backups**: the Postgres data lives in the `db_data` Docker volume. Cheapest
-  safety net is a cron job piping `docker compose exec -T db pg_dump -U flowcrm flowcrm`
-  to a file, copied off the box periodically (e.g. rclone to cloud storage).
+- **Backups**: see the next section.
 - **OS updates**: `apt update && apt upgrade` periodically - this is the
   tradeoff of self-hosting versus a managed platform.
+
+## Backups
+
+`scripts/backup-db.sh` writes a compressed dump to `~/backups`, checks that it
+is complete before giving it its final name, and removes nightly dumps older
+than 14 days (`KEEP_DAYS` changes that, `BACKUP_DIR` the folder). To run it
+every night, create `/etc/cron.d/flowcrm-backup`:
+
+```
+17 9 * * * root HOME=/root bash /root/FlowCRM/scripts/backup-db.sh >> /var/log/flowcrm-backup.log 2>&1
+```
+
+These dumps sit on the same machine as the database. They cover a bad
+migration or a mistaken delete, not the loss of the server, so copy them
+somewhere else from time to time:
+
+```bash
+scp root@your-server:backups/flowcrm-nightly-*.sql.gz .
+```
+
+To restore one, stop the backend, load the dump into an empty database, and
+start the backend again:
+
+```bash
+docker compose stop backend
+docker compose exec db dropdb -U flowcrm flowcrm
+docker compose exec db createdb -U flowcrm flowcrm
+zcat ~/backups/flowcrm-nightly-<date>.sql.gz | docker compose exec -T db psql -U flowcrm -v ON_ERROR_STOP=1 flowcrm
+docker compose start backend
+```
+
+The backend applies any new migrations every time it starts. If a migration is
+what went wrong, go back to the code from before it (`git checkout <commit>`)
+and replace the last line with `docker compose up -d --build backend`, or the
+same migration runs again on the restored data.

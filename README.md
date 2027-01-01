@@ -14,7 +14,8 @@ Property management software for a small portfolio: the buildings, their units, 
 - **Maintenance.** Requests against a unit or a whole building, with priority, status, who reported it, the vendor and the cost. Sorted most urgent first.
 - **Leasing pipeline.** A drag-and-drop board that follows each prospect from Inquiry through Showing, Application and Approval to Leased or Lost. Moving a deal to Leased offers to create the lease.
 - **Contacts.** Prospects, tenants, owners and vendors in one list. A prospect becomes a tenant when their lease starts.
-- **Tasks and activities.** Follow-ups with due dates, and a log of calls, emails, meetings and notes.
+- **Tasks and activities.** Follow-ups with due dates and an assignee, and a log of calls, emails, meetings and notes.
+- **Accounts.** Everyone can change their own name, email and password. Admins add people, set their role, reset a password, and switch an account off while keeping its records.
 - **Dashboard.** Occupancy, monthly rent, leases ending soon and open maintenance, plus recent work.
 
 ### What it does not do (yet)
@@ -34,11 +35,13 @@ The public demo login is an agent, so the demo lets you look at the portfolio an
 
 ### Built to be safe to run
 
-- Passwords are hashed with bcrypt; sessions are JWT bearer tokens.
+- Passwords are hashed with bcrypt; sessions are JWT bearer tokens. Changing a password, or deactivating an account, ends its open sessions at once.
 - Every route checks the caller's role on the server, not only in the interface.
 - Input is validated and only named fields are accepted, so a request cannot set columns it should not.
 - Rules that must always hold live in the database: one active lease per unit, unique unit labels within a property, a lease cannot end before it starts.
+- A property, unit, tenant or owner that still has leases or open work attached cannot be deleted by accident.
 - Login attempts are rate limited.
+- `scripts/backup-db.sh` takes a checked nightly backup of the database (see [DEPLOY.md](DEPLOY.md)).
 
 ## Technology Stack
 
@@ -132,7 +135,14 @@ git pull && docker compose up -d --build
 - `POST /api/auth/register` - User registration  
 - `GET /api/users/me` - Get current user profile
 
+### Accounts
+- `PUT /api/users/:id` - Update yourself (a new email or password needs `currentPassword`), or anyone as an admin
+- `GET /api/users`, `POST /api/users`, `PUT /api/users/:id/deactivate`, `PUT /api/users/:id/activate` - Team management
+
 ### Core Resources
+
+Lists take `?page=`, `?limit=` (up to 100) and `?search=`. For leases, maintenance, deals, tasks and activities, a search also looks at the people and places attached to the record. Units are the exception: all that match come back at once.
+
 - `/api/properties` - Properties, with occupancy and rent figures; `GET /api/properties/summary` for the portfolio totals
 - `/api/units` - Units within a property (`?propertyId=`, `?vacant=true`)
 - `/api/leases` - Leases; `GET /api/leases/rent-roll`, `POST /api/leases/:id/end`
