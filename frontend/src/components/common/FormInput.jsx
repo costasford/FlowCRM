@@ -45,7 +45,7 @@ export const FormInput = ({
           type={type}
           value={value}
           onChange={(e) => onChange && onChange(name, e.target.value)}
-          onBlur={(e) => onBlur && onBlur(name)}
+          onBlur={() => onBlur && onBlur(name)}
           placeholder={placeholder}
           className={`${baseInputClasses.trim()} ${error && touched ? 'pr-10' : ''}`}
           disabled={disabled}
@@ -106,7 +106,7 @@ export const FormTextarea = ({
         name={name}
         value={value}
         onChange={(e) => onChange && onChange(name, e.target.value)}
-        onBlur={(e) => onBlur && onBlur(name)}
+        onBlur={() => onBlur && onBlur(name)}
         placeholder={placeholder}
         rows={rows}
         className={baseTextareaClasses.trim()}
@@ -161,7 +161,7 @@ export const FormSelect = ({
         name={name}
         value={value}
         onChange={(e) => onChange && onChange(name, e.target.value)}
-        onBlur={(e) => onBlur && onBlur(name)}
+        onBlur={() => onBlur && onBlur(name)}
         className={baseSelectClasses.trim()}
         disabled={disabled}
         {...props}

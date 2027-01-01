@@ -11,7 +11,7 @@ class ErrorBoundary extends React.Component {
     };
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError() {
     // Update state so the next render will show the fallback UI
     return { hasError: true };
   }
@@ -136,7 +136,7 @@ export const PageErrorBoundary = ({ children }) => (
 /**
  * Specialized error boundary for components that fetch data
  */
-export const DataErrorBoundary = ({ children, onRetry }) => (
+export const DataErrorBoundary = ({ children }) => (
   <ErrorBoundary
     title="Data Loading Error"
     message="Failed to load data. Please check your connection and try again."

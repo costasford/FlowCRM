@@ -17,7 +17,7 @@ class AsyncErrorBoundary extends React.Component {
     };
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError() {
     return { hasError: true };
   }
 
@@ -81,7 +81,7 @@ class AsyncErrorBoundary extends React.Component {
   }
 
   getErrorIcon() {
-    const { isNetworkError, isTimeoutError } = this.state;
+    const { isNetworkError } = this.state;
 
     if (isNetworkError) {
       return <WifiIcon className="w-6 h-6 text-amber-600" />;

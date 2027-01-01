@@ -136,17 +136,17 @@ describe('validateField', () => {
 describe('validateForm', () => {
   // Import compose function and use it properly
   const schema = {
-    email: (value, fieldName, allValues) => {
+    email: (value, fieldName) => {
       validators.required(value, fieldName);
       validators.email(value, fieldName);
       return value;
     },
-    password: (value, fieldName, allValues) => {
+    password: (value, fieldName) => {
       validators.required(value, fieldName);
       validators.minLength(8)(value, fieldName);
       return value;
     },
-    age: (value, fieldName, allValues) => {
+    age: (value, fieldName) => {
       validators.required(value, fieldName);
       validators.min(18)(value, fieldName);
       return value;

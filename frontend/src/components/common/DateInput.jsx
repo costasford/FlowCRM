@@ -60,7 +60,7 @@ const DateInput = ({
     if (!input) return '';
     
     // Remove any non-numeric characters except slashes
-    let cleaned = input.replace(/[^\d\/]/g, '');
+    let cleaned = input.replace(/[^\d/]/g, '');
     
     // Try to parse various formats
     let date;
@@ -149,7 +149,7 @@ const DateInput = ({
     }
     
     // Allow numbers and forward slash
-    if (!/[\d\/]/.test(e.key)) {
+    if (!/[\d/]/.test(e.key)) {
       e.preventDefault();
     }
   };

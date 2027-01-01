@@ -4,6 +4,8 @@ A modern, full-stack Customer Relationship Management system designed for proper
 
 **[🌟 Live Demo](https://costasford.com/FlowCRM)** - Production-ready CRM with real backend!
 
+[![CI](https://github.com/costasford/FlowCRM/actions/workflows/ci.yml/badge.svg)](https://github.com/costasford/FlowCRM/actions/workflows/ci.yml)
+
 ### 🔐 Authentication
 This is a **production application** with real user registration and authentication.
 

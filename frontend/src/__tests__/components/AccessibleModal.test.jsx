@@ -133,9 +133,9 @@ describe('AccessibleModal', () => {
       </AccessibleModal>
     );
 
-    const firstButton = screen.getByText('First Button');
-    const secondButton = screen.getByText('Second Button');
-    const closeButton = screen.getByLabelText('Close modal');
+    expect(screen.getByText('First Button')).toBeInTheDocument();
+    expect(screen.getByText('Second Button')).toBeInTheDocument();
+    expect(screen.getByLabelText('Close modal')).toBeInTheDocument();
 
     // Tab should cycle through focusable elements
     fireEvent.keyDown(document, { key: 'Tab' });

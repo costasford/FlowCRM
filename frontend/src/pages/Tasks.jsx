@@ -33,7 +33,7 @@ const Tasks = () => {
     dueDate: ''
   });
 
-  const { ui: permissions, canEditRecord, canViewAllRecords, userId } = usePermissions();
+  const { canEditRecord, canViewAllRecords, userId } = usePermissions();
 
   useEffect(() => {
     fetchTasks();

@@ -17,7 +17,7 @@ const ForgotPassword = () => {
     try {
       await authAPI.forgotPassword(email);
       setMessage('If an account with this email exists, you will receive password reset instructions shortly.');
-    } catch (err) {
+    } catch {
       setError('Failed to send password reset email. Please try again.');
     } finally {
       setIsLoading(false);

@@ -27,7 +27,6 @@ const Dashboard = () => {
     recentContacts,
     recentDeals,
     recentActivities,
-    pipelineStats,
     loading
   } = useDashboard();
 

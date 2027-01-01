@@ -47,7 +47,7 @@ export const validators = {
 
   // Phone validation (flexible format)
   phone: (value, fieldName = 'Phone') => {
-    if (value && !/^[\+]?[\s\-\(\)]?[\d\s\-\(\)]{10,}$/.test(value.replace(/\s/g, ''))) {
+    if (value && !/^[+]?[\s\-()]?[\d\s\-()]{10,}$/.test(value.replace(/\s/g, ''))) {
       throw new ValidationError('phone', `${fieldName} must be a valid phone number`);
     }
     return value;

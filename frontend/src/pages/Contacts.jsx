@@ -33,7 +33,7 @@ const Contacts = () => {
     company: ''
   });
 
-  const { ui: permissions, canEditRecord, canViewAllRecords, userId } = usePermissions();
+  const { canEditRecord, canViewAllRecords, userId } = usePermissions();
 
   useEffect(() => {
     fetchContacts();
@@ -418,7 +418,14 @@ const Contacts = () => {
               <form onSubmit={handleSubmit}>
                 <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                   <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">{showEditModal ? 'Edit Contact' : 'Add New Contact'}</h3>
-                  
+
+                  {submitError && (
+                    <div role="alert" className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+                      <div className="font-medium">Error</div>
+                      <div className="text-sm mt-1">{submitError}</div>
+                    </div>
+                  )}
+
                   <div className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700">Name *</label>

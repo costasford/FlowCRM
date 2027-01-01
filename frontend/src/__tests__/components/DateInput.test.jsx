@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DateInput from '../../components/common/DateInput';
 
@@ -87,7 +87,6 @@ describe('DateInput', () => {
   });
 
   test('prevents non-numeric and non-slash characters', async () => {
-    const user = userEvent.setup();
     render(<DateInput {...defaultProps} />);
     
     const input = screen.getByPlaceholderText('Select date...');
