@@ -12,13 +12,13 @@ afterAll(closeDatabase);
 
 // A valid body for creating each kind of record.
 const bodies = {
-  companies: () => ({ name: 'Harbor View Apartments' }),
+  properties: () => ({ name: 'Harbor View Apartments' }),
   contacts: () => ({ name: 'Dana Whitfield', email: 'dana@example.test' }),
-  deals: () => ({ title: 'Unit 4B lease', stage: 'lead', status: 'open' }),
+  deals: () => ({ title: 'Unit 4B lease', stage: 'inquiry', status: 'open' }),
   tasks: () => ({ title: 'Call about the lease', assignedUserId: team.agent.user.id }),
   activities: () => ({ type: 'call', summary: 'Left a voicemail' })
 };
-const singular = { companies: 'company', contacts: 'contact', deals: 'deal', tasks: 'task', activities: 'activity' };
+const singular = { properties: 'property', contacts: 'contact', deals: 'deal', tasks: 'task', activities: 'activity' };
 const resources = Object.keys(bodies);
 
 async function createAs(role, resource) {
@@ -53,17 +53,17 @@ describe('agents', () => {
     expect(edited.status).toBe(200);
   });
 
-  test('cannot create, edit or delete a property (company)', async () => {
-    expect((await createAs('agent', 'companies')).status).toBe(403);
+  test('cannot create, edit or delete a property', async () => {
+    expect((await createAs('agent', 'properties')).status).toBe(403);
 
-    const made = await createAs('manager', 'companies');
-    const id = made.body.company.id;
-    const edit = await api().put(`/api/companies/${id}`).set(team.agent.auth).send({ name: 'Renamed' });
-    const del = await api().delete(`/api/companies/${id}`).set(team.agent.auth);
+    const made = await createAs('manager', 'properties');
+    const id = made.body.property.id;
+    const edit = await api().put(`/api/properties/${id}`).set(team.agent.auth).send({ name: 'Renamed' });
+    const del = await api().delete(`/api/properties/${id}`).set(team.agent.auth);
 
     expect(edit.status).toBe(403);
     expect(del.status).toBe(403);
-    expect((await db.Company.findByPk(id)).name).toBe('Harbor View Apartments');
+    expect((await db.Property.findByPk(id)).name).toBe('Harbor View Apartments');
   });
 
   test.each(['contacts', 'deals', 'tasks', 'activities'])('cannot delete %s', async (resource) => {
@@ -78,7 +78,7 @@ describe('agents', () => {
     const legacy = await createUser({ role: 'user' });
 
     const create = await api().post('/api/contacts').set(legacy.auth).send(bodies.contacts());
-    const forbidden = await api().post('/api/companies').set(legacy.auth).send(bodies.companies());
+    const forbidden = await api().post('/api/properties').set(legacy.auth).send(bodies.properties());
 
     expect(create.status).toBe(201);
     expect(forbidden.status).toBe(403);

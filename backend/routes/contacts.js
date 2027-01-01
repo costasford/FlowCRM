@@ -1,12 +1,17 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
-const { Contact, Company, LeadScore } = require('../models');
+const { Contact, LeadScore } = require('../models');
+const { pickKeeping } = require('../middleware/cleanBody');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
 // Apply auth middleware to all routes
 router.use(authenticateToken);
+
+// The only columns a request may set.
+const CONTACT_FIELDS = ['name', 'email', 'phone', 'type', 'companyName', 'position', 'source', 'tags', 'notes', 'lastContacted'];
+const CONTACT_TYPES = ['prospect', 'tenant', 'owner', 'vendor', 'other'];
 
 // Validation rules
 const contactValidation = [
@@ -25,10 +30,14 @@ const contactValidation = [
     .optional({ values: 'null' })
     .isLength({ max: 20 })
     .withMessage('Phone number must be less than 20 characters'),
-  body('companyId')
+  body('type')
     .optional({ values: 'null' })
-    .isUUID()
-    .withMessage('Company ID must be a valid UUID'),
+    .isIn(CONTACT_TYPES)
+    .withMessage('Type must be prospect, tenant, owner, vendor or other'),
+  body('companyName')
+    .optional({ values: 'null' })
+    .isLength({ max: 255 })
+    .withMessage('Company name must be less than 255 characters'),
   body('tags')
     .optional({ values: 'null' })
     .isArray()
@@ -48,7 +57,7 @@ router.get('/', [
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
   query('search').optional().trim(),
-  query('companyId').optional().isUUID().withMessage('Company ID must be a valid UUID'),
+  query('type').optional().isIn(CONTACT_TYPES),
   query('source').optional().isIn(['website', 'referral', 'social_media', 'cold_outreach', 'event', 'advertisement', 'other']),
   query('tags').optional()
 ], async (req, res) => {
@@ -65,7 +74,7 @@ router.get('/', [
       page = 1,
       limit = 20,
       search,
-      companyId,
+      type,
       source,
       tags
     } = req.query;
@@ -79,12 +88,13 @@ router.get('/', [
       whereClause[Op.or] = [
         { name: { [Op.iLike]: `%${search}%` } },
         { email: { [Op.iLike]: `%${search}%` } },
-        { phone: { [Op.iLike]: `%${search}%` } }
+        { phone: { [Op.iLike]: `%${search}%` } },
+        { companyName: { [Op.iLike]: `%${search}%` } }
       ];
     }
 
-    if (companyId) {
-      whereClause.companyId = companyId;
+    if (type) {
+      whereClause.type = type;
     }
 
     if (source) {
@@ -99,11 +109,6 @@ router.get('/', [
     const { count, rows: contacts } = await Contact.findAndCountAll({
       where: whereClause,
       include: [
-        {
-          model: Company,
-          as: 'company',
-          attributes: ['id', 'name', 'industry']
-        },
         {
           model: LeadScore,
           as: 'leadScore',
@@ -143,10 +148,6 @@ router.get('/:id', async (req, res) => {
       where: { id, isActive: true },
       include: [
         {
-          model: Company,
-          as: 'company'
-        },
-        {
           model: LeadScore,
           as: 'leadScore'
         }
@@ -182,7 +183,7 @@ router.post('/', requirePermission('contacts.create'), contactValidation, async 
     }
 
     const contactData = {
-      ...req.body,
+      ...pickKeeping(req.body, CONTACT_FIELDS, ['type']),
       tags: req.body.tags || []
     };
 
@@ -190,12 +191,7 @@ router.post('/', requirePermission('contacts.create'), contactValidation, async 
 
     // Load the contact with associations
     const fullContact = await Contact.findByPk(contact.id, {
-      include: [
-        {
-          model: Company,
-          as: 'company'
-        }
-      ]
+      include: []
     });
 
     res.status(201).json({
@@ -235,15 +231,11 @@ router.put('/:id', requirePermission('contacts.edit'), contactValidation, async 
       });
     }
 
-    await contact.update(req.body);
+    await contact.update(pickKeeping(req.body, CONTACT_FIELDS, ['type', 'tags']));
 
     // Load updated contact with associations
     const updatedContact = await Contact.findByPk(id, {
       include: [
-        {
-          model: Company,
-          as: 'company'
-        },
         {
           model: LeadScore,
           as: 'leadScore'

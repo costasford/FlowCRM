@@ -59,6 +59,8 @@
 .dark .bg-yellow-50 { background-color: rgba(113, 63, 18, 0.35); }
 .dark .bg-yellow-100 { background-color: rgba(113, 63, 18, 0.45); }
 .dark .bg-purple-100 { background-color: rgba(88, 28, 135, 0.45); }
+.dark .bg-purple-50 { background-color: rgba(88, 28, 135, 0.35); }
+.dark .bg-orange-50 { background-color: rgba(124, 45, 18, 0.35); }
 .dark .bg-orange-100 { background-color: rgba(124, 45, 18, 0.45); }
 
 .dark .text-red-500, .dark .text-red-600 { color: #f87171; }
@@ -77,6 +79,14 @@
 
 .dark .text-purple-600, .dark .text-purple-900 { color: #c084fc; }
 .dark .text-orange-500, .dark .text-orange-600 { color: #fb923c; }
+.dark .text-orange-700, .dark .text-orange-900 { color: #fdba74; }
+
+/* Badge outlines: the light-mode pastels are too bright on a dark card */
+.dark .border-green-200 { border-color: #166534; }
+.dark .border-blue-200 { border-color: #1e40af; }
+.dark .border-yellow-200 { border-color: #854d0e; }
+.dark .border-orange-200 { border-color: #9a3412; }
+.dark .border-purple-200 { border-color: #6b21a8; }
 
 @layer components {
   .btn-primary {

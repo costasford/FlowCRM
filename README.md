@@ -1,42 +1,44 @@
-# FlowCRM - Property Management CRM
+# FlowCRM
 
-A modern, full-stack Customer Relationship Management system designed for property management professionals.
+Property management software for a small portfolio: the buildings, their units, who rents each one and until when, what needs fixing, and the prospects on their way to a lease.
 
-**[🌟 Live Demo](https://costasford.com/FlowCRM)** - Production-ready CRM with real backend!
+**[Live demo](https://costasford.com/FlowCRM)** · click **Try Demo Account** on the login page.
 
 [![CI](https://github.com/costasford/FlowCRM/actions/workflows/ci.yml/badge.svg)](https://github.com/costasford/FlowCRM/actions/workflows/ci.yml)
 
-### 🔐 Authentication
-This is a **production application** with real user registration and authentication.
+## What it does
 
-- **Fastest path**: click **"Try Demo Account"** on the login page for an instant, pre-seeded login (sample contacts, deals, and properties included).
-- **Or register your own account**: click "Register" on the [Live Demo](https://costasford.com/FlowCRM) to create a real account and start from scratch.
+- **Properties and units.** Residential, commercial or mixed-use buildings, each with its units (apartments, suites, shops), asking rents and an owner on record. Every property shows its occupancy, monthly rent and open maintenance at a glance.
+- **Leases.** One active lease per unit, with tenant, term, rent and deposit. Ending a lease frees the unit and keeps the lease as history. A filter lists the leases ending in the next 60 days.
+- **Rent roll.** Every unit with its tenant, lease end and rent, with totals for monthly and annual rent, occupancy, the cost of vacancy at asking rent, and deposits held. Downloads as CSV.
+- **Maintenance.** Requests against a unit or a whole building, with priority, status, who reported it, the vendor and the cost. Sorted most urgent first.
+- **Leasing pipeline.** A drag-and-drop board that follows each prospect from Inquiry through Showing, Application and Approval to Leased or Lost. Moving a deal to Leased offers to create the lease.
+- **Contacts.** Prospects, tenants, owners and vendors in one list. A prospect becomes a tenant when their lease starts.
+- **Tasks and activities.** Follow-ups with due dates, and a log of calls, emails, meetings and notes.
+- **Dashboard.** Occupancy, monthly rent, leases ending soon and open maintenance, plus recent work.
 
-## Features
+### What it does not do (yet)
 
-### 🏠 Property Management
-- **Contact Management** - Track leads, clients, and property owners
-- **Company Database** - Manage property management companies and contractors  
-- **Deal Pipeline** - Visual kanban board for tracking property transactions
-- **Task Management** - Assign and track follow-up tasks
-- **Activity Timeline** - Complete audit trail of all interactions
+- **No rent payments.** The rent roll is the rent that active leases *should* bring in. Payments received, late fees and balances are not tracked.
+- **No tenant portal, documents or accounting.** Tenants do not log in, files are not stored, and there is no ledger.
 
-### 🔐 Security & Authentication
-- **JWT Tokens** - Secure localStorage-based authentication for cross-domain support
-- **Bearer Token Authorization** - All API requests authenticated with JWT tokens
-- **Cross-Domain Compatible** - Frontend (GitHub Pages) + self-hosted backend architecture
-- **Role-based Access Control** - Admin, Manager, and User permissions
-- **Rate Limiting** - Protection against brute force attacks
-- **CORS Security** - Properly configured for GitHub Pages ↔ self-hosted VPS communication
-- **Input Validation** - Comprehensive data sanitization and validation
+### Roles
 
-### 📱 Professional User Experience  
-- **Enterprise-grade Error Handling** - User-friendly error messages and recovery
-- **Real-time Connection Testing** - Automatic server connectivity verification
-- **Professional Loading States** - Smooth transitions and user feedback
-- **Responsive Design** - Works seamlessly on desktop, tablet, and mobile
-- **Intuitive Interface** - Clean, professional UI with Tailwind CSS
-- **Drag-and-Drop Pipeline** - Visual deal management with real-time updates
+| Role | Can do |
+|---|---|
+| Admin | Everything, including managing users |
+| Manager | Everything except managing users |
+| Agent | Read every record; create and edit contacts, deals, tasks, activities and maintenance requests. Properties, units and leases are read-only. |
+
+The public demo login is an agent, so the demo lets you look at the portfolio and work the pipeline and maintenance list, but not add properties or leases.
+
+### Built to be safe to run
+
+- Passwords are hashed with bcrypt; sessions are JWT bearer tokens.
+- Every route checks the caller's role on the server, not only in the interface.
+- Input is validated and only named fields are accepted, so a request cannot set columns it should not.
+- Rules that must always hold live in the database: one active lease per unit, unique unit labels within a property, a lease cannot end before it starts.
+- Login attempts are rate limited.
 
 ## Technology Stack
 
@@ -82,7 +84,7 @@ This is a **production application** with real user registration and authenticat
    npm install
    # Configure your .env file with database credentials
    npm run migrate
-   npm run seed          # optional: sample data and a demo login
+   npm run seed          # optional: a sample portfolio and a demo login
    npm run create-admin  # your own admin account
    npm run dev
    ```
@@ -131,11 +133,14 @@ git pull && docker compose up -d --build
 - `GET /api/users/me` - Get current user profile
 
 ### Core Resources
-- `GET|POST /api/contacts` - Contact management
-- `GET|POST /api/companies` - Company management
-- `GET|POST /api/deals` - Deal pipeline management
-- `GET|POST /api/tasks` - Task management
-- `GET|POST /api/activities` - Activity timeline
+- `/api/properties` - Properties, with occupancy and rent figures; `GET /api/properties/summary` for the portfolio totals
+- `/api/units` - Units within a property (`?propertyId=`, `?vacant=true`)
+- `/api/leases` - Leases; `GET /api/leases/rent-roll`, `POST /api/leases/:id/end`
+- `/api/maintenance` - Maintenance requests
+- `/api/contacts` - Contacts (`?type=prospect|tenant|owner|vendor|other`)
+- `/api/deals` - The leasing pipeline; `GET /api/deals/pipeline`, `PUT /api/deals/:id/stage`
+- `/api/tasks` - Tasks
+- `/api/activities` - Activity log
 
 All endpoints use **Bearer token authentication** with JWT tokens stored in localStorage. CORS is configured for GitHub Pages ↔ self-hosted VPS cross-origin requests.
 

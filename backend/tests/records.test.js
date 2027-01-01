@@ -121,13 +121,13 @@ describe('activities', () => {
 });
 
 describe('deals', () => {
-  const blankForm = { title: 'Unit 3C', stage: 'lead', status: 'open', value: '', probability: '', closeDate: '', contactId: '', companyId: '', description: '' };
+  const blankForm = { title: 'Unit 3C', stage: 'inquiry', status: 'open', value: '', probability: '', closeDate: '', contactId: '', propertyId: '', unitId: '', description: '' };
 
   test('a form with the optional fields left empty is accepted', async () => {
     const res = await as(team.agent).post('/deals', blankForm);
 
     expect(res.status).toBe(201);
-    expect(res.body.deal).toMatchObject({ title: 'Unit 3C', closeDate: null, contactId: null, companyId: null });
+    expect(res.body.deal).toMatchObject({ title: 'Unit 3C', closeDate: null, contactId: null, propertyId: null, unitId: null });
   });
 
   test('the pipeline keeps won and lost deals and reports a real win rate', async () => {
@@ -137,15 +137,15 @@ describe('deals', () => {
     const won = await make('won', 5000);
     const lost = await make('lost', 7000);
     const alsoLost = await make('also lost', 9000);
-    await as(team.manager).put(`/deals/${won}/stage`, { stage: 'closed_won' });
-    await as(team.manager).put(`/deals/${lost}/stage`, { stage: 'closed_lost' });
-    await as(team.manager).put(`/deals/${alsoLost}/stage`, { stage: 'closed_lost' });
+    await as(team.manager).put(`/deals/${won}/stage`, { stage: 'leased' });
+    await as(team.manager).put(`/deals/${lost}/stage`, { stage: 'lost' });
+    await as(team.manager).put(`/deals/${alsoLost}/stage`, { stage: 'lost' });
 
     const { body } = await as(team.agent).get('/deals/pipeline');
 
-    expect(body.pipeline.lead).toHaveLength(2);
-    expect(body.pipeline.closed_won).toHaveLength(1);
-    expect(body.pipeline.closed_lost).toHaveLength(2);
+    expect(body.pipeline.inquiry).toHaveLength(2);
+    expect(body.pipeline.leased).toHaveLength(1);
+    expect(body.pipeline.lost).toHaveLength(2);
     // Totals describe the open pipeline only.
     expect(body.stats).toMatchObject({ totalDeals: 2, totalValue: 4000, avgDealSize: 2000, wonCount: 1, lostCount: 2, winRate: 33 });
   });
@@ -159,26 +159,26 @@ describe('deals', () => {
 
   test('moving a deal back out of Won reopens it', async () => {
     const id = (await as(team.agent).post('/deals', blankForm)).body.deal.id;
-    await as(team.agent).put(`/deals/${id}/stage`, { stage: 'closed_won' });
-    const reopened = await as(team.agent).put(`/deals/${id}/stage`, { stage: 'negotiation' });
+    await as(team.agent).put(`/deals/${id}/stage`, { stage: 'leased' });
+    const reopened = await as(team.agent).put(`/deals/${id}/stage`, { stage: 'approval' });
 
-    expect(reopened.body.deal).toMatchObject({ stage: 'negotiation', status: 'open' });
+    expect(reopened.body.deal).toMatchObject({ stage: 'approval', status: 'open' });
   });
 });
 
-describe('properties (companies) and contacts', () => {
+describe('properties and contacts', () => {
   test('the property count is the number of properties, however many records hang off each', async () => {
-    const property = await as(team.manager).post('/companies', { name: 'Maplewood Condominiums' });
-    const companyId = property.body.company.id;
-    await as(team.manager).post('/companies', { name: 'Riverside Shops' });
-    for (const name of ['A', 'B', 'C']) {
-      await as(team.agent).post('/contacts', { name, companyId });
-      await as(team.agent).post('/deals', { title: `deal ${name}`, stage: 'lead', status: 'open', companyId });
+    const property = await as(team.manager).post('/properties', { name: 'Maplewood Condominiums' });
+    const propertyId = property.body.property.id;
+    await as(team.manager).post('/properties', { name: 'Riverside Shops' });
+    for (const label of ['A', 'B', 'C']) {
+      await as(team.manager).post('/units', { propertyId, label });
+      await as(team.agent).post('/deals', { title: `deal ${label}`, stage: 'inquiry', status: 'open', propertyId });
     }
 
-    const { body } = await as(team.agent).get('/companies');
+    const { body } = await as(team.agent).get('/properties');
 
-    expect(body.companies).toHaveLength(2);
+    expect(body.properties).toHaveLength(2);
     expect(body.pagination.totalCount).toBe(2);
   });
 

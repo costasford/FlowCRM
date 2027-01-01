@@ -1,11 +1,16 @@
 import React, { useMemo, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { Link } from 'react-router-dom';
 import { useDashboard } from '../hooks/useDashboard';
 import {
   UsersIcon,
   BuildingOfficeIcon,
   CurrencyDollarIcon,
   ClipboardDocumentListIcon,
+  HomeModernIcon,
+  BanknotesIcon,
+  CalendarDaysIcon,
+  WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline';
 
 // Dashboard components
@@ -29,6 +34,7 @@ const Dashboard = () => {
     recentActivities,
     loading
   } = useDashboard();
+  const portfolio = stats.portfolio;
 
   // Utility functions
 
@@ -36,6 +42,7 @@ const Dashboard = () => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
+      maximumFractionDigits: 0,
     }).format(amount);
   }, []);
 
@@ -100,46 +107,85 @@ const Dashboard = () => {
         <p className="text-gray-600">Here's what's happening with your properties today.</p>
       </div>
 
-      {/* Stats Grid */}
+      {/* The portfolio at a glance */}
       <AsyncErrorBoundary operation="loading dashboard statistics" size="small">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <SectionErrorBoundary section="Total Contacts" size="small">
+          <Link to="/properties" className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
             <StatCard
-              title="Total Contacts"
-              value={stats.totalContacts}
-              icon={UsersIcon}
-              color="blue"
-              loading={loading.stats}
-            />
-          </SectionErrorBoundary>
-          <SectionErrorBoundary section="Properties" size="small">
-            <StatCard
-              title="Properties"
-              value={stats.totalCompanies}
-              icon={BuildingOfficeIcon}
+              title="Occupancy"
+              value={portfolio?.occupancyRate == null ? '—' : `${portfolio.occupancyRate}%`}
+              subtitle={portfolio ? `${portfolio.occupiedCount} of ${portfolio.unitCount} units` : undefined}
+              icon={HomeModernIcon}
               color="green"
               loading={loading.stats}
             />
-          </SectionErrorBoundary>
-          <SectionErrorBoundary section="Active Deals" size="small">
+          </Link>
+          <Link to="/leases" className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
             <StatCard
-              title="Active Deals"
-              value={stats.totalDeals}
-              icon={CurrencyDollarIcon}
+              title="Rent / month"
+              value={formatCurrency(portfolio?.monthlyRent || 0)}
+              subtitle="from active leases"
+              icon={BanknotesIcon}
+              color="blue"
+              loading={loading.stats}
+            />
+          </Link>
+          <Link to="/leases" className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <StatCard
+              title="Leases ending soon"
+              value={portfolio?.leasesExpiringSoon ?? 0}
+              subtitle="in the next 60 days"
+              icon={CalendarDaysIcon}
               color="yellow"
-              subtitle={formatCurrency(stats.totalDealValue)}
-              loading={loading.pipeline}
+              loading={loading.stats}
             />
-          </SectionErrorBoundary>
-          <SectionErrorBoundary section="Pending Tasks" size="small">
+          </Link>
+          <Link to="/maintenance" className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
             <StatCard
-              title="Pending Tasks"
-              value={stats.pendingTasks}
-              icon={ClipboardDocumentListIcon}
-              loading={loading.tasks}
-              color="purple"
+              title="Open maintenance"
+              value={portfolio?.openMaintenanceCount ?? 0}
+              subtitle="requests to do"
+              icon={WrenchScrewdriverIcon}
+              color="orange"
+              loading={loading.stats}
             />
-          </SectionErrorBoundary>
+          </Link>
+        </div>
+      </AsyncErrorBoundary>
+
+      {/* Everything else */}
+      <AsyncErrorBoundary operation="loading dashboard statistics" size="small">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <StatCard
+            title="Properties"
+            value={portfolio?.propertyCount ?? 0}
+            subtitle={portfolio ? `${portfolio.vacantCount} vacant unit${portfolio.vacantCount === 1 ? '' : 's'}` : undefined}
+            icon={BuildingOfficeIcon}
+            color="green"
+            loading={loading.stats}
+          />
+          <StatCard
+            title="Contacts"
+            value={stats.totalContacts}
+            icon={UsersIcon}
+            color="blue"
+            loading={loading.stats}
+          />
+          <StatCard
+            title="Open deals"
+            value={stats.totalDeals}
+            icon={CurrencyDollarIcon}
+            color="yellow"
+            subtitle={formatCurrency(stats.totalDealValue)}
+            loading={loading.pipeline}
+          />
+          <StatCard
+            title="Pending tasks"
+            value={stats.pendingTasks}
+            icon={ClipboardDocumentListIcon}
+            loading={loading.tasks}
+            color="purple"
+          />
         </div>
       </AsyncErrorBoundary>
 

@@ -7,11 +7,23 @@ export const ROLES = {
 };
 
 export const PERMISSIONS = {
-  // Company permissions
-  COMPANIES_VIEW: 'companies.view',
-  COMPANIES_CREATE: 'companies.create',
-  COMPANIES_EDIT: 'companies.edit',
-  COMPANIES_DELETE: 'companies.delete',
+  // Properties, their units, leases and maintenance requests
+  PROPERTIES_VIEW: 'properties.view',
+  PROPERTIES_CREATE: 'properties.create',
+  PROPERTIES_EDIT: 'properties.edit',
+  PROPERTIES_DELETE: 'properties.delete',
+  UNITS_VIEW: 'units.view',
+  UNITS_CREATE: 'units.create',
+  UNITS_EDIT: 'units.edit',
+  UNITS_DELETE: 'units.delete',
+  LEASES_VIEW: 'leases.view',
+  LEASES_CREATE: 'leases.create',
+  LEASES_EDIT: 'leases.edit',
+  LEASES_DELETE: 'leases.delete',
+  MAINTENANCE_VIEW: 'maintenance.view',
+  MAINTENANCE_CREATE: 'maintenance.create',
+  MAINTENANCE_EDIT: 'maintenance.edit',
+  MAINTENANCE_DELETE: 'maintenance.delete',
   
   // Contact permissions
   CONTACTS_VIEW: 'contacts.view',
@@ -60,11 +72,23 @@ const ROLE_PERMISSIONS = {
   ],
   
   [ROLES.MANAGER]: [
-    // Companies
-    PERMISSIONS.COMPANIES_VIEW,
-    PERMISSIONS.COMPANIES_CREATE,
-    PERMISSIONS.COMPANIES_EDIT,
-    PERMISSIONS.COMPANIES_DELETE,
+    // Properties, units, leases, maintenance - full access
+    PERMISSIONS.PROPERTIES_VIEW,
+    PERMISSIONS.PROPERTIES_CREATE,
+    PERMISSIONS.PROPERTIES_EDIT,
+    PERMISSIONS.PROPERTIES_DELETE,
+    PERMISSIONS.UNITS_VIEW,
+    PERMISSIONS.UNITS_CREATE,
+    PERMISSIONS.UNITS_EDIT,
+    PERMISSIONS.UNITS_DELETE,
+    PERMISSIONS.LEASES_VIEW,
+    PERMISSIONS.LEASES_CREATE,
+    PERMISSIONS.LEASES_EDIT,
+    PERMISSIONS.LEASES_DELETE,
+    PERMISSIONS.MAINTENANCE_VIEW,
+    PERMISSIONS.MAINTENANCE_CREATE,
+    PERMISSIONS.MAINTENANCE_EDIT,
+    PERMISSIONS.MAINTENANCE_DELETE,
     
     // Contacts - full access
     PERMISSIONS.CONTACTS_VIEW,
@@ -103,8 +127,14 @@ const ROLE_PERMISSIONS = {
   ],
   
   [ROLES.AGENT]: [
-    // Companies - view only
-    PERMISSIONS.COMPANIES_VIEW,
+    // Properties, units and leases - view only
+    PERMISSIONS.PROPERTIES_VIEW,
+    PERMISSIONS.UNITS_VIEW,
+    PERMISSIONS.LEASES_VIEW,
+    // Maintenance - can log and update requests
+    PERMISSIONS.MAINTENANCE_VIEW,
+    PERMISSIONS.MAINTENANCE_CREATE,
+    PERMISSIONS.MAINTENANCE_EDIT,
     
     // Contacts - can manage own contacts
     PERMISSIONS.CONTACTS_VIEW,
@@ -207,7 +237,10 @@ export const canViewAllRecords = (userRole, resource) => {
  */
 export const canDelete = (userRole, resource) => {
   const deletePermissions = {
-    'companies': PERMISSIONS.COMPANIES_DELETE,
+    'properties': PERMISSIONS.PROPERTIES_DELETE,
+    'units': PERMISSIONS.UNITS_DELETE,
+    'leases': PERMISSIONS.LEASES_DELETE,
+    'maintenance': PERMISSIONS.MAINTENANCE_DELETE,
     'contacts': PERMISSIONS.CONTACTS_DELETE,
     'deals': PERMISSIONS.DEALS_DELETE,
     'tasks': PERMISSIONS.TASKS_DELETE,

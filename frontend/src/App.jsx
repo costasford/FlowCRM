@@ -8,7 +8,10 @@ import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
-import Companies from './pages/Companies';
+import Properties from './pages/Properties';
+import PropertyDetail from './pages/PropertyDetail';
+import Leases from './pages/Leases';
+import Maintenance from './pages/Maintenance';
 import Deals from './pages/Deals';
 import Tasks from './pages/Tasks';
 import Activities from './pages/Activities';
@@ -33,7 +36,12 @@ function App() {
             }>
               <Route index element={<Dashboard />} />
               <Route path="contacts" element={<Contacts />} />
-              <Route path="companies" element={<Companies />} />
+              <Route path="properties" element={<Properties />} />
+              <Route path="properties/:id" element={<PropertyDetail />} />
+              <Route path="leases" element={<Leases />} />
+              <Route path="maintenance" element={<Maintenance />} />
+              {/* The old address of the properties page. */}
+              <Route path="companies" element={<Navigate to="/properties" replace />} />
               <Route path="deals" element={<Deals />} />
               <Route path="tasks" element={<Tasks />} />
               <Route path="activities" element={<Activities />} />

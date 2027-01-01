@@ -1,13 +1,22 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
-const { Deal, Contact, Company } = require('../models');
+const { Deal, Contact, Property, Unit } = require('../models');
+
+// The leasing pipeline, in order. 'leased' and 'lost' are the two ends.
+const STAGES = ['inquiry', 'showing', 'application', 'approval', 'leased', 'lost'];
+
+// Where a deal is: the property, and the unit when one has been picked.
+const WHERE = [
+  { model: Property, as: 'property', attributes: ['id', 'name', 'city', 'state'] },
+  { model: Unit, as: 'unit', attributes: ['id', 'label', 'marketRent'] }
+];
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { pick } = require('../middleware/cleanBody');
 const { Op } = require('sequelize');
 const router = express.Router();
 
 // The only columns a request may set.
-const DEAL_FIELDS = ['title', 'description', 'contactId', 'companyId', 'stage', 'value', 'probability', 'closeDate', 'status', 'priority'];
+const DEAL_FIELDS = ['title', 'description', 'contactId', 'propertyId', 'unitId', 'stage', 'value', 'probability', 'closeDate', 'status', 'priority'];
 
 // Apply auth middleware to all routes
 router.use(authenticateToken);
@@ -24,12 +33,16 @@ const dealValidation = [
     .optional({ values: 'null' })
     .isUUID()
     .withMessage('Contact ID must be a valid UUID'),
-  body('companyId')
+  body('propertyId')
     .optional({ values: 'null' })
     .isUUID()
-    .withMessage('Company ID must be a valid UUID'),
+    .withMessage('Property ID must be a valid UUID'),
+  body('unitId')
+    .optional({ values: 'null' })
+    .isUUID()
+    .withMessage('Unit ID must be a valid UUID'),
   body('stage')
-    .isIn(['lead', 'qualified', 'proposal', 'negotiation', 'closed_won', 'closed_lost'])
+    .isIn(STAGES)
     .withMessage('Invalid stage'),
   body('value')
     .optional({ values: 'null' })
@@ -57,11 +70,11 @@ router.get('/', [
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
   query('search').optional().trim(),
-  query('stage').optional().isIn(['lead', 'qualified', 'proposal', 'negotiation', 'closed_won', 'closed_lost']),
+  query('stage').optional().isIn(STAGES),
   query('status').optional().isIn(['open', 'won', 'lost', 'on_hold']),
   query('priority').optional().isIn(['low', 'medium', 'high', 'urgent']),
   query('contactId').optional().isUUID(),
-  query('companyId').optional().isUUID()
+  query('propertyId').optional().isUUID()
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -80,7 +93,7 @@ router.get('/', [
       status,
       priority,
       contactId,
-      companyId
+      propertyId
     } = req.query;
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
@@ -99,7 +112,7 @@ router.get('/', [
     if (status) whereClause.status = status;
     if (priority) whereClause.priority = priority;
     if (contactId) whereClause.contactId = contactId;
-    if (companyId) whereClause.companyId = companyId;
+    if (propertyId) whereClause.propertyId = propertyId;
 
     const { count, rows: deals } = await Deal.findAndCountAll({
       where: whereClause,
@@ -109,11 +122,7 @@ router.get('/', [
           as: 'contact',
           attributes: ['id', 'name', 'email', 'phone']
         },
-        {
-          model: Company,
-          as: 'company',
-          attributes: ['id', 'name', 'location']
-        }
+        ...WHERE
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(limit),
@@ -152,23 +161,19 @@ router.get('/pipeline', async (req, res) => {
           as: 'contact',
           attributes: ['id', 'name', 'email']
         },
-        {
-          model: Company,
-          as: 'company',
-          attributes: ['id', 'name', 'location']
-        }
+        ...WHERE
       ],
       order: [['createdAt', 'DESC']]
     });
 
     // Group deals by stage
     const pipeline = {
-      lead: deals.filter(deal => deal.stage === 'lead'),
-      qualified: deals.filter(deal => deal.stage === 'qualified'),
-      proposal: deals.filter(deal => deal.stage === 'proposal'),
-      negotiation: deals.filter(deal => deal.stage === 'negotiation'),
-      closed_won: deals.filter(deal => deal.stage === 'closed_won'),
-      closed_lost: deals.filter(deal => deal.stage === 'closed_lost')
+      inquiry: deals.filter(deal => deal.stage === 'inquiry'),
+      showing: deals.filter(deal => deal.stage === 'showing'),
+      application: deals.filter(deal => deal.stage === 'application'),
+      approval: deals.filter(deal => deal.stage === 'approval'),
+      leased: deals.filter(deal => deal.stage === 'leased'),
+      lost: deals.filter(deal => deal.stage === 'lost')
     };
 
     // Calculate statistics
@@ -176,14 +181,14 @@ router.get('/pipeline', async (req, res) => {
     // decided deals, and null until at least one has been decided.
     const valueOf = (list) => list.reduce((sum, deal) => sum + (parseFloat(deal.value) || 0), 0);
     const openDeals = deals.filter(deal => deal.status === 'open');
-    const decided = pipeline.closed_won.length + pipeline.closed_lost.length;
+    const decided = pipeline.leased.length + pipeline.lost.length;
     const stats = {
       totalDeals: openDeals.length,
       totalValue: valueOf(openDeals),
       avgDealSize: openDeals.length > 0 ? valueOf(openDeals) / openDeals.length : 0,
-      wonCount: pipeline.closed_won.length,
-      lostCount: pipeline.closed_lost.length,
-      winRate: decided > 0 ? Math.round((pipeline.closed_won.length / decided) * 100) : null,
+      wonCount: pipeline.leased.length,
+      lostCount: pipeline.lost.length,
+      winRate: decided > 0 ? Math.round((pipeline.leased.length / decided) * 100) : null,
       stageDistribution: Object.keys(pipeline).map(stage => ({
         stage,
         count: pipeline[stage].length,
@@ -216,10 +221,7 @@ router.get('/:id', async (req, res) => {
           model: Contact,
           as: 'contact'
         },
-        {
-          model: Company,
-          as: 'company'
-        }
+        ...WHERE
       ]
     });
 
@@ -260,10 +262,7 @@ router.post('/', requirePermission('deals.create'), dealValidation, async (req, 
           model: Contact,
           as: 'contact'
         },
-        {
-          model: Company,
-          as: 'company'
-        }
+        ...WHERE
       ]
     });
 
@@ -310,10 +309,7 @@ router.put('/:id', requirePermission('deals.edit'), dealValidation, async (req, 
           model: Contact,
           as: 'contact'
         },
-        {
-          model: Company,
-          as: 'company'
-        }
+        ...WHERE
       ]
     });
 
@@ -334,7 +330,7 @@ router.put('/:id', requirePermission('deals.edit'), dealValidation, async (req, 
 // PUT /api/deals/:id/stage - Update deal stage (for Kanban drag & drop)
 router.put('/:id/stage', requirePermission('deals.edit'), [
   body('stage')
-    .isIn(['lead', 'qualified', 'proposal', 'negotiation', 'closed_won', 'closed_lost'])
+    .isIn(STAGES)
     .withMessage('Invalid stage')
 ], async (req, res) => {
   try {
@@ -358,9 +354,9 @@ router.put('/:id/stage', requirePermission('deals.edit'), [
 
     // Update status based on stage
     let status = deal.status;
-    if (stage === 'closed_won') {
+    if (stage === 'leased') {
       status = 'won';
-    } else if (stage === 'closed_lost') {
+    } else if (stage === 'lost') {
       status = 'lost';
     } else if (status === 'won' || status === 'lost') {
       status = 'open'; // Reopening a closed deal

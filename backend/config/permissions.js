@@ -7,9 +7,9 @@
  *
  *   admin    everything, including managing users
  *   manager  every record; may see the user list but not change it
- *   agent    may read every record and create or edit contacts, deals, tasks
- *            and activities; may not delete anything, change properties, or
- *            give a task to someone else
+ *   agent    may read every record and create or edit contacts, deals, tasks,
+ *            activities and maintenance requests; may not delete anything,
+ *            change properties, units or leases, or give a task to someone else
  */
 
 const ROLES = ['admin', 'manager', 'agent'];
@@ -19,7 +19,7 @@ const DEFAULT_ROLE = 'agent';
 // meant the lowest level of access, so it is treated as an agent.
 const normalizeRole = (role) => (role === 'user' ? 'agent' : role);
 
-const RESOURCES = ['companies', 'contacts', 'deals', 'tasks', 'activities'];
+const RESOURCES = ['properties', 'units', 'leases', 'maintenance', 'contacts', 'deals', 'tasks', 'activities'];
 const all = (actions) => RESOURCES.flatMap((resource) => actions.map((action) => `${resource}.${action}`));
 
 const ROLE_PERMISSIONS = {
@@ -30,7 +30,8 @@ const ROLE_PERMISSIONS = {
     'contacts.create', 'contacts.edit',
     'deals.create', 'deals.edit',
     'tasks.create', 'tasks.edit',
-    'activities.create', 'activities.edit'
+    'activities.create', 'activities.edit',
+    'maintenance.create', 'maintenance.edit'
   ]
 };
 

@@ -15,7 +15,10 @@ const { blanksToNull } = require('./middleware/cleanBody');
 // Import routes
 const authRoutes = require('./routes/auth');
 const contactRoutes = require('./routes/contacts');
-const companyRoutes = require('./routes/companies');
+const propertyRoutes = require('./routes/properties');
+const unitRoutes = require('./routes/units');
+const leaseRoutes = require('./routes/leases');
+const maintenanceRoutes = require('./routes/maintenance');
 const dealRoutes = require('./routes/deals');
 const activityRoutes = require('./routes/activities');
 const taskRoutes = require('./routes/tasks');
@@ -108,7 +111,10 @@ app.get('/health', async (req, res) => {
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/contacts', contactRoutes);
-app.use('/api/companies', companyRoutes);
+app.use('/api/properties', propertyRoutes);
+app.use('/api/units', unitRoutes);
+app.use('/api/leases', leaseRoutes);
+app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/deals', dealRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api/tasks', taskRoutes);

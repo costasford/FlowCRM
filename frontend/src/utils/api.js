@@ -138,12 +138,38 @@ export const usersAPI = {
   delete: (id) => api.delete(`/users/${id}`),
 };
 
-export const companiesAPI = {
-  getAll: (params) => api.get('/companies', { params }),
-  getById: (id) => api.get(`/companies/${id}`),
-  create: (companyData) => api.post('/companies', companyData),
-  update: (id, companyData) => api.put(`/companies/${id}`, companyData),
-  delete: (id) => api.delete(`/companies/${id}`),
+export const propertiesAPI = {
+  getAll: (params) => api.get('/properties', { params }),
+  getById: (id) => api.get(`/properties/${id}`),
+  getSummary: () => api.get('/properties/summary'),
+  create: (data) => api.post('/properties', data),
+  update: (id, data) => api.put(`/properties/${id}`, data),
+  delete: (id) => api.delete(`/properties/${id}`),
+};
+
+export const unitsAPI = {
+  getAll: (params) => api.get('/units', { params }),
+  create: (data) => api.post('/units', data),
+  update: (id, data) => api.put(`/units/${id}`, data),
+  delete: (id) => api.delete(`/units/${id}`),
+};
+
+export const leasesAPI = {
+  getAll: (params) => api.get('/leases', { params }),
+  getById: (id) => api.get(`/leases/${id}`),
+  getRentRoll: (params) => api.get('/leases/rent-roll', { params }),
+  create: (data) => api.post('/leases', data),
+  update: (id, data) => api.put(`/leases/${id}`, data),
+  end: (id, endDate) => api.post(`/leases/${id}/end`, { endDate }),
+  delete: (id) => api.delete(`/leases/${id}`),
+};
+
+export const maintenanceAPI = {
+  getAll: (params) => api.get('/maintenance', { params }),
+  getById: (id) => api.get(`/maintenance/${id}`),
+  create: (data) => api.post('/maintenance', data),
+  update: (id, data) => api.put(`/maintenance/${id}`, data),
+  delete: (id) => api.delete(`/maintenance/${id}`),
 };
 
 export const contactsAPI = {

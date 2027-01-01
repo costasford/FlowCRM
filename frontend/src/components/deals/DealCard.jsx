@@ -75,7 +75,7 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
         </div>
       )}
 
-      {/* Contact and Company Info */}
+      {/* Who, and which property and unit */}
       <div className="space-y-1 mb-3">
         {deal.contact && (
           <div className="flex items-center text-xs text-gray-600">
@@ -83,10 +83,10 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
             <span className="truncate">{deal.contact.name}</span>
           </div>
         )}
-        {deal.company && (
+        {deal.property && (
           <div className="flex items-center text-xs text-gray-600">
             <BuildingOfficeIcon className="h-3 w-3 mr-1" />
-            <span className="truncate">{deal.company.name}</span>
+            <span className="truncate">{deal.property.name}{deal.unit ? ` · ${deal.unit.label}` : ''}</span>
           </div>
         )}
       </div>

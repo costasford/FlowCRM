@@ -58,13 +58,23 @@ docker compose exec backend npm run create-admin
 
 The same command resets the password of an existing admin.
 
-**Only for a public demo:** `npm run seed` adds sample contacts, properties
-and deals plus one demo login (`agent@flowcrm.com`, agent role) whose
+**Only for a public demo:** `npm run seed` adds a sample portfolio (4
+properties with units, leases, maintenance requests, contacts and deals) plus
+one demo login (`agent@flowcrm.com`, agent role) whose
 password is public, so the "Try Demo Account" button works. Do not run it on
 a deployment that holds real data.
 
 ```bash
 docker compose exec backend npm run seed
+```
+
+To put a public demo back to its starting state (visitors can add and edit
+records), reload the sample portfolio. This deletes every property, unit,
+lease, maintenance request, contact, deal, task and activity, and leaves user
+accounts alone. It refuses to run without `--yes`:
+
+```bash
+docker compose exec backend npm run reset-demo -- --yes
 ```
 
 ## 6. Verify

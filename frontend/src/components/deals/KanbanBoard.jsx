@@ -20,46 +20,17 @@ import { dealsAPI } from '../../utils/api';
 import AsyncErrorBoundary from '../common/AsyncErrorBoundary';
 import SectionErrorBoundary from '../common/SectionErrorBoundary';
 
+// The leasing pipeline, left to right.
 const DEAL_STAGES = [
-  {
-    id: 'lead',
-    title: 'New Leads',
-    color: 'bg-gray-100',
-    headerColor: 'bg-gray-500',
-  },
-  {
-    id: 'qualified',
-    title: 'Qualified',
-    color: 'bg-blue-100',
-    headerColor: 'bg-blue-500',
-  },
-  {
-    id: 'proposal',
-    title: 'Proposal Sent',
-    color: 'bg-yellow-100',
-    headerColor: 'bg-yellow-500',
-  },
-  {
-    id: 'negotiation',
-    title: 'Negotiating',
-    color: 'bg-orange-100',
-    headerColor: 'bg-orange-500',
-  },
-  {
-    id: 'closed_won',
-    title: 'Won',
-    color: 'bg-green-100',
-    headerColor: 'bg-green-500',
-  },
-  {
-    id: 'closed_lost',
-    title: 'Lost',
-    color: 'bg-red-100',
-    headerColor: 'bg-red-500',
-  },
+  { id: 'inquiry', title: 'Inquiry', color: 'bg-gray-100', headerColor: 'bg-gray-500' },
+  { id: 'showing', title: 'Showing', color: 'bg-blue-100', headerColor: 'bg-blue-500' },
+  { id: 'application', title: 'Application', color: 'bg-yellow-100', headerColor: 'bg-yellow-500' },
+  { id: 'approval', title: 'Approval', color: 'bg-orange-100', headerColor: 'bg-orange-500' },
+  { id: 'leased', title: 'Leased', color: 'bg-green-100', headerColor: 'bg-green-500' },
+  { id: 'lost', title: 'Lost', color: 'bg-red-100', headerColor: 'bg-red-500' },
 ];
 
-const KanbanBoard = () => {
+const KanbanBoard = ({ onStageChange }) => {
   const [deals, setDeals] = useState({});
   const [activeId, setActiveId] = useState(null);
   const [originalContainer, setOriginalContainer] = useState(null);
@@ -212,7 +183,9 @@ const KanbanBoard = () => {
     // Update the deal stage in the backend if moved to different container
     if (originalContainer && originalContainer !== overContainer) {
       try {
+        const moved = deals[overContainer].find((item) => item.id === activeId);
         await dealsAPI.updateStage(activeId, overContainer);
+        if (moved && onStageChange) onStageChange(moved, overContainer);
         // Totals and the win rate depend on which stage each deal is in.
         await fetchPipelineData({ silent: true });
       } catch (error) {

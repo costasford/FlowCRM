@@ -38,7 +38,7 @@ const RecentContacts = ({ contacts }) => {
                 </div>
               </div>
               <div className="text-xs text-gray-400">
-                {contact.company?.name}
+                {contact.companyName}
               </div>
             </div>
           ))}

@@ -6,6 +6,8 @@ import {
   HomeIcon,
   UsersIcon,
   BuildingOfficeIcon,
+  DocumentTextIcon,
+  WrenchScrewdriverIcon,
   CurrencyDollarIcon,
   ClipboardDocumentListIcon,
   ClockIcon,
@@ -19,9 +21,11 @@ import {
 
 const navigation = [
   { name: 'Dashboard', to: '/', icon: HomeIcon },
+  { name: 'Properties', to: '/properties', icon: BuildingOfficeIcon },
+  { name: 'Leases', to: '/leases', icon: DocumentTextIcon },
+  { name: 'Maintenance', to: '/maintenance', icon: WrenchScrewdriverIcon },
+  { name: 'Leasing pipeline', to: '/deals', icon: CurrencyDollarIcon },
   { name: 'Contacts', to: '/contacts', icon: UsersIcon },
-  { name: 'Properties', to: '/companies', icon: BuildingOfficeIcon },
-  { name: 'Deals', to: '/deals', icon: CurrencyDollarIcon },
   { name: 'Tasks', to: '/tasks', icon: ClipboardDocumentListIcon },
   { name: 'Activities', to: '/activities', icon: ClockIcon },
 ];
@@ -94,7 +98,7 @@ const Layout = () => {
             <nav className="mt-5 px-2 space-y-1" aria-label="Main navigation">
               {navigation.map((item) => {
                 const Icon = item.icon;
-                const isActive = location.pathname === item.to;
+                const isActive = item.to === '/' ? location.pathname === '/' : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
                 return (
                   <Link
                     key={item.name}
@@ -129,7 +133,7 @@ const Layout = () => {
               <nav className="mt-5 flex-1 px-2 space-y-1" aria-label="Main navigation">
                 {navigation.map((item) => {
                   const Icon = item.icon;
-                  const isActive = location.pathname === item.to;
+                  const isActive = item.to === '/' ? location.pathname === '/' : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
                   return (
                     <Link
                       key={item.name}

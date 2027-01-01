@@ -4,6 +4,9 @@ import NewDealModal from '../components/deals/NewDealModal';
 import { dealsAPI } from '../utils/api';
 import { PlusIcon, TableCellsIcon, Squares2X2Icon, CurrencyDollarIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { getStageColor } from '../utils/accessibleColors';
+import { DEAL_STAGES } from '../utils/format';
+import LeaseFormModal from '../components/leases/LeaseFormModal';
+import { usePermissions } from '../hooks/usePermissions';
 
 const Deals = () => {
   const [showNewDealModal, setShowNewDealModal] = useState(false);
@@ -15,6 +18,14 @@ const Deals = () => {
   const [selectedDeal, setSelectedDeal] = useState(null);
   // Bumped after a deal is saved, so the board reloads and shows it.
   const [boardVersion, setBoardVersion] = useState(0);
+  // A deal that just reached Leased: offer to write its lease.
+  const [leasedDeal, setLeasedDeal] = useState(null);
+  const [leasePreset, setLeasePreset] = useState(null);
+  const { ui } = usePermissions();
+
+  const noteStageChange = (deal, stage) => {
+    setLeasedDeal(stage === 'leased' && ui.canManageLeases ? deal : null);
+  };
 
   useEffect(() => {
     fetchDeals();
@@ -76,6 +87,7 @@ const Deals = () => {
       
       // Update the deal stage in the backend
       await dealsAPI.updateStage(dealId, newStage);
+      noteStageChange(deals.find((deal) => deal.id === dealId), newStage);
     } catch (error) {
       console.error('Failed to update deal stage:', error);
       // Revert the optimistic update on error
@@ -88,8 +100,8 @@ const Deals = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Deals Pipeline</h1>
-          <p className="text-gray-600">Track your property management deals and leases</p>
+          <h1 className="text-2xl font-bold text-gray-900">Leasing pipeline</h1>
+          <p className="text-gray-600">Prospects on their way from first inquiry to a signed lease.</p>
         </div>
         
         <div className="flex items-center space-x-3">
@@ -130,9 +142,34 @@ const Deals = () => {
         </div>
       </div>
 
+      {leasedDeal && (
+        <div role="status" className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="text-sm text-green-900">
+            <span className="font-medium">{leasedDeal.title}</span> is marked Leased. Create the lease so the unit shows as occupied.
+          </p>
+          <div className="flex gap-2 flex-none">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                setLeasePreset({
+                  unitId: leasedDeal.unitId || '',
+                  tenantContactId: leasedDeal.contactId || '',
+                  rentAmount: leasedDeal.unit?.marketRent ?? ''
+                });
+                setLeasedDeal(null);
+              }}
+            >
+              Create lease
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setLeasedDeal(null)}>Not now</button>
+          </div>
+        </div>
+      )}
+
       {/* Content */}
       {viewMode === 'kanban' ? (
-        <KanbanBoard key={boardVersion} />
+        <KanbanBoard key={boardVersion} onStageChange={noteStageChange} />
       ) : (
         <div className="card">
           {loading ? (
@@ -204,12 +241,9 @@ const Deals = () => {
                           onChange={(e) => handleStageChange(deal.id, e.target.value)}
                           className={`text-xs font-semibold rounded-full border-0 px-2 py-1 focus:ring-2 focus:ring-blue-500 ${getStageColor(deal.stage)}`}
                         >
-                          <option value="lead">New Lead</option>
-                          <option value="qualified">Qualified</option>
-                          <option value="proposal">Proposal Sent</option>
-                          <option value="negotiation">Negotiating</option>
-                          <option value="closed_won">Won</option>
-                          <option value="closed_lost">Lost</option>
+                          {DEAL_STAGES.map((stage) => (
+                            <option key={stage.id} value={stage.id}>{stage.title}</option>
+                          ))}
                         </select>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -313,12 +347,9 @@ const Deals = () => {
                         }}
                         className={`text-sm font-semibold rounded-md border border-gray-300 px-3 py-1 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${getStageColor(selectedDeal.stage)}`}
                       >
-                        <option value="lead">New Lead</option>
-                        <option value="qualified">Qualified</option>
-                        <option value="proposal">Proposal Sent</option>
-                        <option value="negotiation">Negotiating</option>
-                        <option value="closed_won">Won</option>
-                        <option value="closed_lost">Lost</option>
+                        {DEAL_STAGES.map((stage) => (
+                          <option key={stage.id} value={stage.id}>{stage.title}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -387,6 +418,12 @@ const Deals = () => {
           </div>
         </div>
       )}
+      <LeaseFormModal
+        isOpen={leasePreset !== null}
+        preset={leasePreset}
+        onClose={() => setLeasePreset(null)}
+        onSaved={() => setLeasePreset(null)}
+      />
     </div>
   );
 };

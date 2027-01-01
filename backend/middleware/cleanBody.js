@@ -25,4 +25,17 @@ const blanksToNull = (req, res, next) => {
 const pick = (body, fields) =>
   Object.fromEntries(fields.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
 
-module.exports = { blanksToNull, pick };
+/**
+ * Like pick, but a blank value for one of the `required` fields is left out
+ * instead of being passed on as null. Those columns cannot be empty: on create
+ * the database default applies, and on update the stored value is kept.
+ */
+const pickKeeping = (body, fields, required) => {
+  const data = pick(body, fields);
+  for (const field of required) {
+    if (data[field] === null) delete data[field];
+  }
+  return data;
+};
+
+module.exports = { blanksToNull, pick, pickKeeping };

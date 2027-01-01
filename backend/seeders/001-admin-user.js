@@ -16,6 +16,15 @@ const DEMO_PASSWORD = 'user123'; // public by design: it is printed on the login
 
 module.exports = {
   up: async (queryInterface) => {
+    // Safe to run again: an existing demo login is left as it is.
+    const [existing] = await queryInterface.sequelize.query(
+      'SELECT 1 FROM users WHERE email = :email', { replacements: { email: DEMO_EMAIL } }
+    );
+    if (existing.length > 0) {
+      console.log(`Demo login ${DEMO_EMAIL} already exists; left as it is.`);
+      return;
+    }
+
     await queryInterface.bulkInsert('users', [{
       id: randomUUID(),
       name: 'Leasing Agent',

@@ -44,11 +44,15 @@ export const usePermissions = () => {
     
     // Common permission groups for UI
     ui: {
-      // Companies
-      canViewCompanies: hasPermission(userRole, PERMISSIONS.COMPANIES_VIEW),
-      canCreateCompanies: hasPermission(userRole, PERMISSIONS.COMPANIES_CREATE),
-      canEditCompanies: hasPermission(userRole, PERMISSIONS.COMPANIES_EDIT),
-      canDeleteCompanies: hasPermission(userRole, PERMISSIONS.COMPANIES_DELETE),
+      // Properties, units and leases
+      canManageProperties: hasPermission(userRole, PERMISSIONS.PROPERTIES_EDIT),
+      canDeleteProperties: hasPermission(userRole, PERMISSIONS.PROPERTIES_DELETE),
+      canManageUnits: hasPermission(userRole, PERMISSIONS.UNITS_EDIT),
+      canManageLeases: hasPermission(userRole, PERMISSIONS.LEASES_EDIT),
+      canDeleteLeases: hasPermission(userRole, PERMISSIONS.LEASES_DELETE),
+      // Maintenance
+      canEditMaintenance: hasPermission(userRole, PERMISSIONS.MAINTENANCE_EDIT),
+      canDeleteMaintenance: hasPermission(userRole, PERMISSIONS.MAINTENANCE_DELETE),
       
       // Contacts
       canViewContacts: hasPermission(userRole, PERMISSIONS.CONTACTS_VIEW),

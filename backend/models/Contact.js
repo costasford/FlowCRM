@@ -4,9 +4,9 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class Contact extends Model {
     static associate(models) {
-      Contact.belongsTo(models.Company, {
-        foreignKey: 'companyId',
-        as: 'company'
+      Contact.hasMany(models.Lease, {
+        foreignKey: 'tenantContactId',
+        as: 'leases'
       });
       Contact.hasMany(models.Deal, {
         foreignKey: 'contactId',
@@ -55,12 +55,19 @@ module.exports = (sequelize, DataTypes) => {
         len: [0, 20]
       }
     },
-    companyId: {
-      type: DataTypes.UUID,
+    // What this person is to the business. A prospect becomes a tenant when
+    // a lease for them becomes active.
+    type: {
+      type: DataTypes.ENUM('prospect', 'tenant', 'owner', 'vendor', 'other'),
+      allowNull: false,
+      defaultValue: 'prospect'
+    },
+    // Where they work, as plain text (a vendor's firm, an owner's LLC).
+    companyName: {
+      type: DataTypes.STRING,
       allowNull: true,
-      references: {
-        model: 'companies',
-        key: 'id'
+      validate: {
+        len: [0, 255]
       }
     },
     tags: {
@@ -102,7 +109,7 @@ module.exports = (sequelize, DataTypes) => {
         fields: ['email']
       },
       {
-        fields: ['companyId']
+        fields: ['type']
       },
       {
         fields: ['source']

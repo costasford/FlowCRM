@@ -20,7 +20,7 @@ const QuickActions = () => {
           <span className="ml-3 text-sm font-medium text-blue-900">Go to Contacts</span>
         </Link>
         <Link
-          to="/companies"
+          to="/properties"
           className="flex items-center p-3 bg-green-50 hover:bg-green-100 rounded-lg transition-colors duration-200"
         >
           <BuildingOfficeIcon className="h-8 w-8 text-green-600" />

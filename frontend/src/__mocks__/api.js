@@ -38,12 +38,36 @@ export const activitiesAPI = {
   getTimeline: jest.fn(() => Promise.resolve({ timeline: {}, stats: {} })),
 };
 
-export const companiesAPI = {
-  getAll: jest.fn(() => Promise.resolve({ data: [] })),
-  create: jest.fn(() => Promise.resolve({ data: {} })),
-  update: jest.fn(() => Promise.resolve({ data: {} })),
+export const propertiesAPI = {
+  getAll: jest.fn(() => Promise.resolve({ properties: [] })),
+  getById: jest.fn(() => Promise.resolve({ property: {} })),
+  getSummary: jest.fn(() => Promise.resolve({ summary: {} })),
+  create: jest.fn(() => Promise.resolve({ property: {} })),
+  update: jest.fn(() => Promise.resolve({ property: {} })),
   delete: jest.fn(() => Promise.resolve()),
-  getStats: jest.fn(() => Promise.resolve({ data: {} })),
+};
+
+export const unitsAPI = {
+  getAll: jest.fn(() => Promise.resolve({ units: [] })),
+  create: jest.fn(() => Promise.resolve({ unit: {} })),
+  update: jest.fn(() => Promise.resolve({ unit: {} })),
+  delete: jest.fn(() => Promise.resolve()),
+};
+
+export const leasesAPI = {
+  getAll: jest.fn(() => Promise.resolve({ leases: [] })),
+  getRentRoll: jest.fn(() => Promise.resolve({ rows: [], totals: {} })),
+  create: jest.fn(() => Promise.resolve({ lease: {} })),
+  update: jest.fn(() => Promise.resolve({ lease: {} })),
+  end: jest.fn(() => Promise.resolve({ lease: {} })),
+  delete: jest.fn(() => Promise.resolve()),
+};
+
+export const maintenanceAPI = {
+  getAll: jest.fn(() => Promise.resolve({ requests: [] })),
+  create: jest.fn(() => Promise.resolve({ request: {} })),
+  update: jest.fn(() => Promise.resolve({ request: {} })),
+  delete: jest.fn(() => Promise.resolve()),
 };
 
 export default mockAPI;

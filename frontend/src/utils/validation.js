@@ -139,16 +139,14 @@ export const validationSchemas = {
     name: compose(validators.required, validators.maxLength(100)),
     email: compose(validators.required, validators.email, validators.maxLength(255)),
     phone: compose(validators.phone),
-    company: compose(validators.maxLength(100)),
+    companyName: compose(validators.maxLength(255)),
   },
 
-  company: {
-    name: compose(validators.required, validators.maxLength(100)),
-    email: compose(validators.email, validators.maxLength(255)),
-    phone: compose(validators.phone),
-    website: compose(validators.url, validators.maxLength(255)),
-    location: compose(validators.maxLength(255)),
-    description: compose(validators.maxLength(1000)),
+  property: {
+    name: compose(validators.required, validators.maxLength(255)),
+    addressLine1: compose(validators.maxLength(255)),
+    city: compose(validators.maxLength(100)),
+    postalCode: compose(validators.maxLength(20)),
   },
 
   deal: {

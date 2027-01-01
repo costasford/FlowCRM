@@ -15,17 +15,14 @@ export const getPriorityColor = (priority) => {
 export const getStageColor = (stage) => {
   const colors = {
     // Darker backgrounds with white text for better contrast
-    lead: 'bg-gray-600 text-white border-gray-700',
-    qualified: 'bg-blue-600 text-white border-blue-700',
-    proposal: 'bg-yellow-600 text-white border-yellow-700',
-    negotiation: 'bg-orange-600 text-white border-orange-700',
-    closed_won: 'bg-green-600 text-white border-green-700',
-    closed_lost: 'bg-red-600 text-white border-red-700',
-    // Aliases for different naming conventions
-    closed: 'bg-green-600 text-white border-green-700',
+    inquiry: 'bg-gray-600 text-white border-gray-700',
+    showing: 'bg-blue-600 text-white border-blue-700',
+    application: 'bg-yellow-600 text-white border-yellow-700',
+    approval: 'bg-orange-600 text-white border-orange-700',
+    leased: 'bg-green-600 text-white border-green-700',
     lost: 'bg-red-600 text-white border-red-700',
   };
-  return colors[stage] || colors.lead;
+  return colors[stage] || colors.inquiry;
 };
 
 export const getActivityColor = (type) => {
@@ -56,17 +53,14 @@ export const getPriorityColorLight = (priority) => {
 export const getStageColorLight = (stage) => {
   const colors = {
     // Light backgrounds with very dark text for better contrast  
-    lead: 'bg-gray-50 text-gray-900 border-gray-200',
-    qualified: 'bg-blue-50 text-blue-900 border-blue-200',
-    proposal: 'bg-yellow-50 text-yellow-900 border-yellow-200',
-    negotiation: 'bg-orange-50 text-orange-900 border-orange-200',
-    closed_won: 'bg-green-50 text-green-900 border-green-200',
-    closed_lost: 'bg-red-50 text-red-900 border-red-200',
-    // Aliases for different naming conventions
-    closed: 'bg-green-50 text-green-900 border-green-200',
+    inquiry: 'bg-gray-50 text-gray-900 border-gray-200',
+    showing: 'bg-blue-50 text-blue-900 border-blue-200',
+    application: 'bg-yellow-50 text-yellow-900 border-yellow-200',
+    approval: 'bg-orange-50 text-orange-900 border-orange-200',
+    leased: 'bg-green-50 text-green-900 border-green-200',
     lost: 'bg-red-50 text-red-900 border-red-200',
   };
-  return colors[stage] || colors.lead;
+  return colors[stage] || colors.inquiry;
 };
 
 export const getActivityColorLight = (type) => {

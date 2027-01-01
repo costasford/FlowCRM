@@ -12,7 +12,8 @@
     "build": "echo 'Build complete - migrations will run at startup'",
     "test": "jest --runInBand",
     "test:db": "docker run --rm -d --name flowcrm-test-db -e POSTGRES_USER=flowcrm_test -e POSTGRES_PASSWORD=flowcrm_test -e POSTGRES_DB=flowcrm_test -p 127.0.0.1:55432:5432 postgres:16-alpine",
-    "create-admin": "node scripts/create-admin.js"
+    "create-admin": "node scripts/create-admin.js",
+    "reset-demo": "node scripts/reset-demo.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

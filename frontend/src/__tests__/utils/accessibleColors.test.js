@@ -25,16 +25,11 @@ describe('accessibleColors', () => {
 
   describe('getStageColor', () => {
     test('returns correct color for each stage', () => {
-      expect(getStageColor('lead')).toBe('bg-gray-600 text-white border-gray-700');
-      expect(getStageColor('qualified')).toBe('bg-blue-600 text-white border-blue-700');
-      expect(getStageColor('proposal')).toBe('bg-yellow-600 text-white border-yellow-700');
-      expect(getStageColor('negotiation')).toBe('bg-orange-600 text-white border-orange-700');
-      expect(getStageColor('closed_won')).toBe('bg-green-600 text-white border-green-700');
-      expect(getStageColor('closed_lost')).toBe('bg-red-600 text-white border-red-700');
-    });
-
-    test('handles stage aliases', () => {
-      expect(getStageColor('closed')).toBe('bg-green-600 text-white border-green-700');
+      expect(getStageColor('inquiry')).toBe('bg-gray-600 text-white border-gray-700');
+      expect(getStageColor('showing')).toBe('bg-blue-600 text-white border-blue-700');
+      expect(getStageColor('application')).toBe('bg-yellow-600 text-white border-yellow-700');
+      expect(getStageColor('approval')).toBe('bg-orange-600 text-white border-orange-700');
+      expect(getStageColor('leased')).toBe('bg-green-600 text-white border-green-700');
       expect(getStageColor('lost')).toBe('bg-red-600 text-white border-red-700');
     });
 
@@ -67,8 +62,8 @@ describe('accessibleColors', () => {
     });
 
     test('getStageColorLight returns light backgrounds', () => {
-      expect(getStageColorLight('qualified')).toBe('bg-blue-50 text-blue-900 border-blue-200');
-      expect(getStageColorLight('closed_won')).toBe('bg-green-50 text-green-900 border-green-200');
+      expect(getStageColorLight('showing')).toBe('bg-blue-50 text-blue-900 border-blue-200');
+      expect(getStageColorLight('leased')).toBe('bg-green-50 text-green-900 border-green-200');
     });
 
     test('getActivityColorLight returns light backgrounds', () => {
@@ -81,18 +76,18 @@ describe('accessibleColors', () => {
     test('all color combinations should use high contrast', () => {
       // Test that dark background colors use white text
       expect(getPriorityColor('high')).toContain('text-white');
-      expect(getStageColor('qualified')).toContain('text-white');
+      expect(getStageColor('showing')).toContain('text-white');
       expect(getActivityColor('call')).toContain('text-white');
 
       // Test that light background colors use dark text
       expect(getPriorityColorLight('high')).toContain('text-orange-900');
-      expect(getStageColorLight('qualified')).toContain('text-blue-900');
+      expect(getStageColorLight('showing')).toContain('text-blue-900');
       expect(getActivityColorLight('call')).toContain('text-blue-900');
     });
 
     test('all colors include border classes for definition', () => {
       expect(getPriorityColor('high')).toContain('border-');
-      expect(getStageColor('qualified')).toContain('border-');
+      expect(getStageColor('showing')).toContain('border-');
       expect(getActivityColor('call')).toContain('border-');
       expect(getPriorityColorLight('high')).toContain('border-');
     });

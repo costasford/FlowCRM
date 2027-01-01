@@ -13,8 +13,8 @@ describe('useDashboard', () => {
     api.contactsAPI.getAll.mockResolvedValue({
       pagination: { totalCount: 100 }
     });
-    api.companiesAPI.getAll.mockResolvedValue({
-      pagination: { totalCount: 25 }
+    api.propertiesAPI.getSummary.mockResolvedValue({
+      summary: { propertyCount: 4, unitCount: 17, occupiedCount: 13, vacantCount: 4, occupancyRate: 76, monthlyRent: 41250, leasesExpiringSoon: 2, openMaintenanceCount: 5 }
     });
     api.dealsAPI.getPipeline.mockResolvedValue({
       stats: { totalDeals: 50, totalValue: 500000 },
@@ -44,7 +44,8 @@ describe('useDashboard', () => {
     });
 
     expect(result.current.stats.totalContacts).toBe(100);
-    expect(result.current.stats.totalCompanies).toBe(25);
+    expect(result.current.stats.portfolio.occupancyRate).toBe(76);
+    expect(result.current.stats.portfolio.monthlyRent).toBe(41250);
     expect(result.current.stats.totalDeals).toBe(50);
     expect(result.current.stats.totalDealValue).toBe(500000);
   });

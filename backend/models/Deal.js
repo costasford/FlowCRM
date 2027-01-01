@@ -8,9 +8,13 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: 'contactId',
         as: 'contact'
       });
-      Deal.belongsTo(models.Company, {
-        foreignKey: 'companyId',
-        as: 'company'
+      Deal.belongsTo(models.Property, {
+        foreignKey: 'propertyId',
+        as: 'property'
+      });
+      Deal.belongsTo(models.Unit, {
+        foreignKey: 'unitId',
+        as: 'unit'
       });
       Deal.hasMany(models.Activity, {
         foreignKey: 'dealId',
@@ -45,18 +49,28 @@ module.exports = (sequelize, DataTypes) => {
         key: 'id'
       }
     },
-    companyId: {
+    propertyId: {
       type: DataTypes.UUID,
       allowNull: true,
       references: {
-        model: 'companies',
+        model: 'properties',
         key: 'id'
       }
     },
+    // The unit the prospect is interested in, when known.
+    unitId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'units',
+        key: 'id'
+      }
+    },
+    // The leasing pipeline, in order. 'leased' and 'lost' are the two ends.
     stage: {
-      type: DataTypes.ENUM('lead', 'qualified', 'proposal', 'negotiation', 'closed_won', 'closed_lost'),
+      type: DataTypes.ENUM('inquiry', 'showing', 'application', 'approval', 'leased', 'lost'),
       allowNull: false,
-      defaultValue: 'lead'
+      defaultValue: 'inquiry'
     },
     value: {
       type: DataTypes.DECIMAL(15, 2),
@@ -102,7 +116,7 @@ module.exports = (sequelize, DataTypes) => {
         fields: ['contactId']
       },
       {
-        fields: ['companyId']
+        fields: ['propertyId']
       },
       {
         fields: ['stage']

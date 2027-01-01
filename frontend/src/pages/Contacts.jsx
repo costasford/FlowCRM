@@ -4,12 +4,11 @@ import { PlusIcon, MagnifyingGlassIcon, PencilIcon, TrashIcon } from '@heroicons
 import { usePermissions } from '../hooks/usePermissions';
 import PermissionGate, { PermissionButton } from '../components/common/PermissionGate';
 import { PERMISSIONS } from '../utils/permissions';
+import Badge from '../components/common/Badge';
+import { CONTACT_TONES } from '../utils/tones';
+import { CONTACT_TYPE_LABELS } from '../utils/format';
 
 // Contact components
-import ContactFormModal from '../components/contacts/ContactFormModal';
-import ContactViewModal from '../components/contacts/ContactViewModal';
-import ContactsList from '../components/contacts/ContactsList';
-import ContactsPagination from '../components/contacts/ContactsPagination';
 import SectionErrorBoundary from '../components/common/SectionErrorBoundary';
 import AsyncErrorBoundary from '../components/common/AsyncErrorBoundary';
 import ModalErrorBoundary from '../components/common/ModalErrorBoundary';
@@ -30,8 +29,10 @@ const Contacts = () => {
     name: '',
     email: '',
     phone: '',
-    company: ''
+    type: 'prospect',
+    companyName: ''
   });
+  const [typeFilter, setTypeFilter] = useState('');
 
   const { canEditRecord, canViewAllRecords, userId } = usePermissions();
 
@@ -51,7 +52,7 @@ const Contacts = () => {
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchTerm]);
+  }, [searchTerm, typeFilter]);
 
   const handlePageChange = (newPage) => {
     setCurrentPage(newPage);
@@ -64,6 +65,7 @@ const Contacts = () => {
         page,
         limit: itemsPerPage,
         search: search.trim(),
+        ...(typeFilter ? { type: typeFilter } : {}),
         ...(canViewAllRecords('contacts') ? {} : { userId })
       };
       
@@ -89,7 +91,7 @@ const Contacts = () => {
         await contactsAPI.create(formData);
         setShowAddModal(false);
       }
-      setFormData({ name: '', email: '', phone: '', company: '' });
+      setFormData({ name: '', email: '', phone: '', type: 'prospect', companyName: '' });
       setSelectedContact(null);
       fetchContacts();
     } catch (error) {
@@ -104,7 +106,8 @@ const Contacts = () => {
       name: contact.name || '',
       email: contact.email || '',
       phone: contact.phone || '',
-      company: contact.company?.name || ''
+      type: contact.type || 'prospect',
+      companyName: contact.companyName || ''
     });
     setSubmitError('');
     setShowEditModal(true);
@@ -158,7 +161,7 @@ const Contacts = () => {
             className="btn-primary w-full sm:w-auto"
             onClick={() => {
               setSubmitError('');
-              setFormData({ name: '', email: '', phone: '', company: '' });
+              setFormData({ name: '', email: '', phone: '', type: 'prospect', companyName: '' });
               setShowAddModal(true);
             }}
           >
@@ -168,16 +171,29 @@ const Contacts = () => {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="relative">
-        <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-        <input
-          type="text"
-          placeholder="Search contacts..."
-          className="pl-10 w-full sm:w-80 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
+      {/* Search and type filter */}
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="relative">
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search contacts..."
+            className="pl-10 w-full sm:w-80 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <select
+          aria-label="Filter by type"
+          className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          value={typeFilter}
+          onChange={(e) => { setCurrentPage(1); setTypeFilter(e.target.value); }}
+        >
+          <option value="">All types</option>
+          {Object.entries(CONTACT_TYPE_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}s</option>
+          ))}
+        </select>
       </div>
 
       {/* Results info */}
@@ -238,8 +254,9 @@ const Contacts = () => {
                           {contact.email}
                         </div>
                         <div className="mt-1 sm:hidden text-xs text-gray-500 space-y-1">
-                          {contact.company && (
-                            <div>Company: {contact.company.name}</div>
+                          <div>{CONTACT_TYPE_LABELS[contact.type] || contact.type}</div>
+                          {contact.companyName && (
+                            <div>Company: {contact.companyName}</div>
                           )}
                           {contact.phone && (
                             <div>Phone: {contact.phone}</div>
@@ -250,9 +267,10 @@ const Contacts = () => {
                     
                     {/* Desktop layout */}
                     <div className="hidden sm:flex sm:items-center sm:space-x-4">
-                      {contact.company && (
+                      <Badge tone={CONTACT_TONES[contact.type]}>{CONTACT_TYPE_LABELS[contact.type] || contact.type}</Badge>
+                      {contact.companyName && (
                         <div className="text-sm text-gray-500">
-                          {contact.company.name}
+                          {contact.companyName}
                         </div>
                       )}
                       <div className="text-sm text-gray-500">
@@ -463,13 +481,27 @@ const Contacts = () => {
                     </div>
                     
                     <div>
+                      <label htmlFor="contact-type" className="block text-sm font-medium text-gray-700">Type</label>
+                      <select
+                        id="contact-type"
+                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        value={formData.type}
+                        onChange={(e) => setFormData({...formData, type: e.target.value})}
+                      >
+                        {Object.entries(CONTACT_TYPE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
                       <label className="block text-sm font-medium text-gray-700">Company</label>
                       <input
                         type="text"
                         className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.company}
-                        onChange={(e) => setFormData({...formData, company: e.target.value})}
-                        placeholder="Company name"
+                        value={formData.companyName}
+                        onChange={(e) => setFormData({...formData, companyName: e.target.value})}
+                        placeholder="Where they work, if relevant"
                       />
                     </div>
                   </div>
@@ -529,10 +561,15 @@ const Contacts = () => {
                     </div>
                   )}
                   
-                  {selectedContact.company && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Type</label>
+                    <p className="mt-1 text-sm text-gray-900">{CONTACT_TYPE_LABELS[selectedContact.type] || selectedContact.type}</p>
+                  </div>
+
+                  {selectedContact.companyName && (
                     <div>
                       <label className="block text-sm font-medium text-gray-700">Company</label>
-                      <p className="mt-1 text-sm text-gray-900">{selectedContact.company.name}</p>
+                      <p className="mt-1 text-sm text-gray-900">{selectedContact.companyName}</p>
                     </div>
                   )}
                   
