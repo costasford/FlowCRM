@@ -1,6 +1,12 @@
 'use strict';
 const { Model } = require('sequelize');
 
+// Never sent to a client. They are left out of every query by default (see
+// defaultScope below), so a user loaded as part of another record, such as a
+// task's assignee, cannot carry them either. Code that really needs them
+// (checking a password, resetting one) asks with User.scope('withSecrets').
+const SECRET_FIELDS = ['passwordHash', 'passwordResetToken', 'passwordResetTokenExpires'];
+
 module.exports = (sequelize, DataTypes) => {
   class User extends Model {
     static associate(models) {
@@ -13,9 +19,7 @@ module.exports = (sequelize, DataTypes) => {
     // Instance method to get user without sensitive data
     toJSON() {
       const values = { ...this.get() };
-      delete values.passwordHash;
-      delete values.passwordResetToken;
-      delete values.passwordResetTokenExpires;
+      SECRET_FIELDS.forEach((field) => delete values[field]);
       return values;
     }
   }
@@ -49,7 +53,7 @@ module.exports = (sequelize, DataTypes) => {
     },
     role: {
       type: DataTypes.ENUM('admin', 'manager', 'agent', 'user'),
-      defaultValue: 'user',
+      defaultValue: 'agent',
       allowNull: false
     },
     isActive: {
@@ -73,6 +77,12 @@ module.exports = (sequelize, DataTypes) => {
     modelName: 'User',
     tableName: 'users',
     timestamps: true,
+    defaultScope: {
+      attributes: { exclude: SECRET_FIELDS }
+    },
+    scopes: {
+      withSecrets: {}
+    },
     indexes: [
       {
         unique: true,

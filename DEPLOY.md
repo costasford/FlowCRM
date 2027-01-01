@@ -49,8 +49,19 @@ This builds the backend image, starts Postgres, runs migrations on
 container start (`npm start` runs `migrate` first), and Caddy requests a
 TLS cert for `API_DOMAIN` on first request.
 
-Seed sample data (contacts/companies/deals + the demo login accounts)
-once, after the stack is up:
+Create your admin account. It asks for an email and a password (at least
+12 characters, typed at a hidden prompt):
+
+```bash
+docker compose exec backend npm run create-admin
+```
+
+The same command resets the password of an existing admin.
+
+**Only for a public demo:** `npm run seed` adds sample contacts, properties
+and deals plus one demo login (`agent@flowcrm.com`, agent role) whose
+password is public, so the "Try Demo Account" button works. Do not run it on
+a deployment that holds real data.
 
 ```bash
 docker compose exec backend npm run seed

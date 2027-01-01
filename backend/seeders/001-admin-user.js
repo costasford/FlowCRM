@@ -1,66 +1,37 @@
 'use strict';
 
 const bcrypt = require('bcryptjs');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
+
+/**
+ * Demo data only. `npm run seed` fills an empty database with sample records
+ * and one public demo login, so the "Try Demo Account" button works.
+ *
+ * It deliberately creates no admin: a password written in a public repository
+ * is not a password. On a real deployment, skip the seed and create your own
+ * admin with `npm run create-admin`.
+ */
+const DEMO_EMAIL = 'agent@flowcrm.com';
+const DEMO_PASSWORD = 'user123'; // public by design: it is printed on the login page
 
 module.exports = {
-  up: async (queryInterface, Sequelize) => {
-    // Create default admin user
-    const hashedPassword = await bcrypt.hash('admin123', 12);
-    const adminId = uuidv4();
-    
+  up: async (queryInterface) => {
     await queryInterface.bulkInsert('users', [{
-      id: adminId,
-      name: 'FlowCRM Admin',
-      email: 'admin@flowcrm.com',
-      passwordHash: hashedPassword,
-      role: 'admin',
-      isActive: true,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    }], {});
-
-    // Create sample manager user
-    const managerPassword = await bcrypt.hash('manager123', 12);
-    const managerId = uuidv4();
-
-    await queryInterface.bulkInsert('users', [{
-      id: managerId,
-      name: 'Property Manager',
-      email: 'manager@flowcrm.com',
-      passwordHash: managerPassword,
-      role: 'manager',
-      isActive: true,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    }], {});
-
-    // Create sample regular user
-    const userPassword = await bcrypt.hash('user123', 12);
-    const userId = uuidv4();
-
-    await queryInterface.bulkInsert('users', [{
-      id: userId,
+      id: randomUUID(),
       name: 'Leasing Agent',
-      email: 'agent@flowcrm.com',
-      passwordHash: userPassword,
-      role: 'user',
+      email: DEMO_EMAIL,
+      passwordHash: await bcrypt.hash(DEMO_PASSWORD, 12),
+      role: 'agent',
       isActive: true,
       createdAt: new Date(),
       updatedAt: new Date()
     }], {});
 
-    console.log('Sample users created:');
-    console.log('Admin: admin@flowcrm.com / admin123');
-    console.log('Manager: manager@flowcrm.com / manager123');
-    console.log('User: agent@flowcrm.com / user123');
+    console.log(`Demo login created: ${DEMO_EMAIL} (agent role).`);
+    console.log('No admin was created. Run `npm run create-admin` to make one.');
   },
 
-  down: async (queryInterface, Sequelize) => {
-    await queryInterface.bulkDelete('users', {
-      email: {
-        [Sequelize.Op.in]: ['admin@flowcrm.com', 'manager@flowcrm.com', 'agent@flowcrm.com']
-      }
-    }, {});
+  down: async (queryInterface) => {
+    await queryInterface.bulkDelete('users', { email: DEMO_EMAIL }, {});
   }
 };

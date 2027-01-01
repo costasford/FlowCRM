@@ -141,12 +141,15 @@ const ROLE_PERMISSIONS = {
  * @param {string} permission - The permission to check
  * @returns {boolean} - Whether the user has the permission
  */
+// 'user' is a legacy name for the lowest role; the backend treats it as agent.
+const normalizeRole = (role) => (role === 'user' ? ROLES.AGENT : role);
+
 export const hasPermission = (userRole, permission) => {
   if (!userRole || !permission) {
     return false;
   }
   
-  const rolePermissions = ROLE_PERMISSIONS[userRole] || [];
+  const rolePermissions = ROLE_PERMISSIONS[normalizeRole(userRole)] || [];
   return rolePermissions.includes(permission);
 };
 
@@ -176,7 +179,7 @@ export const hasAllPermissions = (userRole, permissions) => {
  * @returns {string[]} - Array of permissions
  */
 export const getRolePermissions = (userRole) => {
-  return ROLE_PERMISSIONS[userRole] || [];
+  return ROLE_PERMISSIONS[normalizeRole(userRole)] || [];
 };
 
 /**

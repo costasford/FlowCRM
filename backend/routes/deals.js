@@ -1,7 +1,7 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Deal, Contact, Company } = require('../models');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
@@ -227,7 +227,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/deals - Create new deal
-router.post('/', dealValidation, async (req, res) => {
+router.post('/', requirePermission('deals.create'), dealValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -268,7 +268,7 @@ router.post('/', dealValidation, async (req, res) => {
 });
 
 // PUT /api/deals/:id - Update deal
-router.put('/:id', dealValidation, async (req, res) => {
+router.put('/:id', requirePermission('deals.edit'), dealValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -318,7 +318,7 @@ router.put('/:id', dealValidation, async (req, res) => {
 });
 
 // PUT /api/deals/:id/stage - Update deal stage (for Kanban drag & drop)
-router.put('/:id/stage', [
+router.put('/:id/stage', requirePermission('deals.edit'), [
   body('stage')
     .isIn(['lead', 'qualified', 'proposal', 'negotiation', 'closed_won', 'closed_lost'])
     .withMessage('Invalid stage')
@@ -369,7 +369,7 @@ router.put('/:id/stage', [
 });
 
 // DELETE /api/deals/:id - Delete deal
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('deals.delete'), async (req, res) => {
   try {
     const { id } = req.params;
     const deal = await Deal.findByPk(id);

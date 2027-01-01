@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
+const { hasPermission, normalizeRole } = require('../config/permissions');
 
 const authenticateToken = async (req, res, next) => {
   try {
@@ -61,12 +62,32 @@ const requireRole = (roles) => {
       });
     }
 
-    const userRole = req.user.role;
+    const userRole = normalizeRole(req.user.role);
     const allowedRoles = Array.isArray(roles) ? roles : [roles];
     
     if (!allowedRoles.includes(userRole)) {
       return res.status(403).json({ 
         error: 'Insufficient permissions.' 
+      });
+    }
+
+    next();
+  };
+};
+
+// Middleware to check a named permission, e.g. requirePermission('deals.delete').
+// The role-to-permission map lives in config/permissions.js.
+const requirePermission = (permission) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({
+        error: 'Authentication required.'
+      });
+    }
+
+    if (!hasPermission(req.user.role, permission)) {
+      return res.status(403).json({
+        error: 'Insufficient permissions.'
       });
     }
 
@@ -83,6 +104,7 @@ const requireManagerOrAdmin = requireRole(['admin', 'manager']);
 module.exports = {
   authenticateToken,
   requireRole,
+  requirePermission,
   requireAdmin,
   requireManagerOrAdmin
 };

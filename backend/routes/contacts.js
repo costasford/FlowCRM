@@ -1,7 +1,7 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Contact, Company, LeadScore } = require('../models');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
@@ -171,7 +171,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/contacts - Create new contact
-router.post('/', contactValidation, async (req, res) => {
+router.post('/', requirePermission('contacts.create'), contactValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -213,7 +213,7 @@ router.post('/', contactValidation, async (req, res) => {
 });
 
 // PUT /api/contacts/:id - Update contact
-router.put('/:id', contactValidation, async (req, res) => {
+router.put('/:id', requirePermission('contacts.edit'), contactValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -266,7 +266,7 @@ router.put('/:id', contactValidation, async (req, res) => {
 });
 
 // DELETE /api/contacts/:id - Soft delete contact
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('contacts.delete'), async (req, res) => {
   try {
     const { id } = req.params;
 

@@ -7,8 +7,7 @@ const SignUp = () => {
     name: '',
     email: '',
     password: '',
-    confirmPassword: '',
-    role: 'agent'
+    confirmPassword: ''
   });
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -49,8 +48,8 @@ const SignUp = () => {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters long');
       return;
     }
 
@@ -59,8 +58,7 @@ const SignUp = () => {
     const result = await register({
       name: formData.name,
       email: formData.email,
-      password: formData.password,
-      role: formData.role
+      password: formData.password
     });
     
     if (!result.success) {
@@ -124,23 +122,6 @@ const SignUp = () => {
               />
             </div>
 
-            <div>
-              <label htmlFor="role" className="block text-sm font-medium text-gray-700">
-                Role
-              </label>
-              <select
-                id="role"
-                name="role"
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 bg-white rounded-lg shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                value={formData.role}
-                onChange={handleChange}
-              >
-                <option value="agent">Property Agent</option>
-                <option value="manager">Property Manager</option>
-                <option value="admin">Administrator</option>
-              </select>
-            </div>
-            
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-gray-700">
                 Password

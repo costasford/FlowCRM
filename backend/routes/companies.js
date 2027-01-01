@@ -1,7 +1,7 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Company, Contact, Deal } = require('../models');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
@@ -190,7 +190,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/companies - Create new company/property
-router.post('/', companyValidation, async (req, res) => {
+router.post('/', requirePermission('companies.create'), companyValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -217,7 +217,7 @@ router.post('/', companyValidation, async (req, res) => {
 });
 
 // PUT /api/companies/:id - Update company/property
-router.put('/:id', companyValidation, async (req, res) => {
+router.put('/:id', requirePermission('companies.edit'), companyValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -256,7 +256,7 @@ router.put('/:id', companyValidation, async (req, res) => {
 });
 
 // DELETE /api/companies/:id - Soft delete company/property
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('companies.delete'), async (req, res) => {
   try {
     const { id } = req.params;
 

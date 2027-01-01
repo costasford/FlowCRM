@@ -1,7 +1,7 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Task, User, Contact, Deal } = require('../models');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
@@ -265,7 +265,8 @@ router.get('/:id', async (req, res) => {
       include: [
         {
           model: User,
-          as: 'assignedUser'
+          as: 'assignedUser',
+          attributes: ['id', 'name', 'email']
         },
         {
           model: Contact,
@@ -296,7 +297,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/tasks - Create new task
-router.post('/', taskValidation, async (req, res) => {
+router.post('/', requirePermission('tasks.create'), taskValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -313,7 +314,8 @@ router.post('/', taskValidation, async (req, res) => {
       include: [
         {
           model: User,
-          as: 'assignedUser'
+          as: 'assignedUser',
+          attributes: ['id', 'name', 'email']
         },
         {
           model: Contact,
@@ -341,7 +343,7 @@ router.post('/', taskValidation, async (req, res) => {
 });
 
 // PUT /api/tasks/:id - Update task
-router.put('/:id', taskValidation, async (req, res) => {
+router.put('/:id', requirePermission('tasks.edit'), taskValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -375,7 +377,8 @@ router.put('/:id', taskValidation, async (req, res) => {
       include: [
         {
           model: User,
-          as: 'assignedUser'
+          as: 'assignedUser',
+          attributes: ['id', 'name', 'email']
         },
         {
           model: Contact,
@@ -403,7 +406,7 @@ router.put('/:id', taskValidation, async (req, res) => {
 });
 
 // PUT /api/tasks/:id/complete - Mark task as completed
-router.put('/:id/complete', async (req, res) => {
+router.put('/:id/complete', requirePermission('tasks.edit'), async (req, res) => {
   try {
     const { id } = req.params;
     const task = await Task.findByPk(id);
@@ -434,7 +437,7 @@ router.put('/:id/complete', async (req, res) => {
 });
 
 // DELETE /api/tasks/:id - Delete task
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('tasks.delete'), async (req, res) => {
   try {
     const { id } = req.params;
     const task = await Task.findByPk(id);

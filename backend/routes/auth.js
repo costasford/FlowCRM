@@ -4,7 +4,18 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const { User } = require('../models');
+const { DEFAULT_ROLE } = require('../config/permissions');
 const router = express.Router();
+
+const MIN_PASSWORD_LENGTH = 8;
+
+// Reset tokens are stored hashed, like passwords: someone who can read the
+// database (or a backup of it) must not be able to use one.
+const hashResetToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+// Only local development and the test suite get the raw token back in the
+// response. Anywhere else it must travel by email, which is not built yet.
+const exposeResetToken = () => ['development', 'test'].includes(process.env.NODE_ENV);
 
 // Validation rules
 const registerValidation = [
@@ -19,12 +30,8 @@ const registerValidation = [
     .withMessage('Please provide a valid email')
     .normalizeEmail(),
   body('password')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters long'),
-  body('role')
-    .optional()
-    .isIn(['admin', 'manager', 'agent', 'user'])
-    .withMessage('Role must be admin, manager, agent, or user')
+    .isLength({ min: MIN_PASSWORD_LENGTH })
+    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
 ];
 
 const loginValidation = [
@@ -64,7 +71,11 @@ router.post('/register', registerValidation, async (req, res) => {
       });
     }
 
-    const { name, email, password, role = 'user' } = req.body;
+    // A role in the request is ignored on purpose: people who sign up
+    // themselves always start with the lowest level of access. Only an admin
+    // can raise it, through /api/users.
+    const { name, email, password } = req.body;
+    const role = DEFAULT_ROLE;
 
     // Check if user already exists
     const existingUser = await User.findOne({ where: { email } });
@@ -122,7 +133,7 @@ router.post('/login', loginValidation, async (req, res) => {
     const { email, password } = req.body;
 
     // Find user
-    const user = await User.findOne({ where: { email } });
+    const user = await User.scope('withSecrets').findOne({ where: { email } });
     if (!user || !user.isActive) {
       return res.status(401).json({
         error: 'Invalid email or password'
@@ -238,20 +249,17 @@ router.post('/forgot-password', [
     const resetToken = crypto.randomBytes(32).toString('hex');
     const tokenExpires = new Date(Date.now() + 1000 * 60 * 60); // 1 hour from now
 
-    // Save reset token
+    // Save only the hash of the token
     await user.update({
-      passwordResetToken: resetToken,
+      passwordResetToken: hashResetToken(resetToken),
       passwordResetTokenExpires: tokenExpires
     });
 
-    // In a real app, you would send an email here
-    // For now, we'll just return success with the token for testing
-    console.log(`Password reset token for ${email}: ${resetToken}`);
-
+    // Sending the email is not built yet, so outside development nothing
+    // carries the token to the user. It is never written to the logs.
     res.json({
       message: 'If an account with this email exists, you will receive password reset instructions.',
-      // Remove this token from response in production - only for testing
-      ...(process.env.NODE_ENV === 'development' && { resetToken })
+      ...(exposeResetToken() && { resetToken })
     });
 
   } catch (error) {
@@ -269,8 +277,8 @@ router.post('/reset-password', [
     .notEmpty()
     .withMessage('Reset token is required'),
   body('password')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters long')
+    .isLength({ min: MIN_PASSWORD_LENGTH })
+    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
 ], async (req, res) => {
   try {
     // Check for validation errors
@@ -287,7 +295,7 @@ router.post('/reset-password', [
     // Find user with valid reset token
     const user = await User.findOne({
       where: {
-        passwordResetToken: token,
+        passwordResetToken: hashResetToken(String(token)),
         passwordResetTokenExpires: {
           [require('sequelize').Op.gt]: new Date()
         },

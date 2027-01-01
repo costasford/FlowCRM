@@ -1,7 +1,7 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { LeadScore, Contact } = require('../models');
-const { authenticateToken, requireManagerOrAdmin } = require('../middleware/auth');
+const { authenticateToken, requireManagerOrAdmin, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
@@ -255,7 +255,7 @@ router.get('/contact/:contactId', async (req, res) => {
 });
 
 // POST /api/leadscores - Create new lead score
-router.post('/', leadScoreValidation, async (req, res) => {
+router.post('/', requirePermission('contacts.edit'), leadScoreValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -313,7 +313,7 @@ router.post('/', leadScoreValidation, async (req, res) => {
 });
 
 // PUT /api/leadscores/:id - Update lead score
-router.put('/:id', leadScoreValidation, async (req, res) => {
+router.put('/:id', requirePermission('contacts.edit'), leadScoreValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -365,7 +365,7 @@ router.put('/:id', leadScoreValidation, async (req, res) => {
 });
 
 // PUT /api/leadscores/contact/:contactId - Update or create lead score for contact
-router.put('/contact/:contactId', leadScoreValidation, async (req, res) => {
+router.put('/contact/:contactId', requirePermission('contacts.edit'), leadScoreValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -523,7 +523,7 @@ router.post('/recalculate', requireManagerOrAdmin, async (req, res) => {
 });
 
 // DELETE /api/leadscores/:id - Delete lead score
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('contacts.delete'), async (req, res) => {
   try {
     const { id } = req.params;
     const leadScore = await LeadScore.findByPk(id);

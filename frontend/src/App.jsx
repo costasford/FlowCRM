@@ -6,7 +6,6 @@ import { PageErrorBoundary } from './components/common/ErrorBoundary';
 import Layout from './components/layout/Layout';
 import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
-import ForgotPassword from './pages/auth/ForgotPassword';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import Companies from './pages/Companies';
@@ -25,7 +24,6 @@ function App() {
             {/* Public routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<SignUp />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
             
             {/* Protected routes */}
             <Route path="/" element={

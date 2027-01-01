@@ -4,7 +4,17 @@ const { body, query, validationResult } = require('express-validator');
 const { User } = require('../models');
 const { authenticateToken, requireManagerOrAdmin, requireAdmin } = require('../middleware/auth');
 const { Op } = require('sequelize');
+const { ROLES, DEFAULT_ROLE } = require('../config/permissions');
 const router = express.Router();
+
+const MIN_PASSWORD_LENGTH = 8;
+
+// The public demo login (see DEMO_ACCOUNT_EMAIL in .env.example). Its password
+// is public, so whoever is signed in as it must not be able to lock everyone
+// else out by changing its email or password.
+const isDemoAccount = (user) =>
+  Boolean(process.env.DEMO_ACCOUNT_EMAIL) &&
+  user.email.toLowerCase() === process.env.DEMO_ACCOUNT_EMAIL.toLowerCase();
 
 // Apply auth middleware to all routes
 router.use(authenticateToken);
@@ -23,12 +33,12 @@ const userValidation = [
     .normalizeEmail(),
   body('role')
     .optional()
-    .isIn(['admin', 'manager', 'user'])
-    .withMessage('Role must be admin, manager, or user'),
+    .isIn(ROLES)
+    .withMessage(`Role must be one of: ${ROLES.join(', ')}`),
   body('password')
     .optional()
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters long')
+    .isLength({ min: MIN_PASSWORD_LENGTH })
+    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`)
 ];
 
 // GET /api/users - Get all users (managers and admins only)
@@ -36,7 +46,7 @@ router.get('/', requireManagerOrAdmin, [
   query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
   query('search').optional().trim(),
-  query('role').optional().isIn(['admin', 'manager', 'user']),
+  query('role').optional().isIn(ROLES),
   query('isActive').optional().isBoolean()
 ], async (req, res) => {
   try {
@@ -73,7 +83,6 @@ router.get('/', requireManagerOrAdmin, [
 
     const { count, rows: users } = await User.findAndCountAll({
       where: whereClause,
-      attributes: { exclude: ['passwordHash'] },
       order: [['name', 'ASC']],
       limit: parseInt(limit),
       offset
@@ -118,9 +127,7 @@ router.get('/:id', requireManagerOrAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
-    const user = await User.findByPk(id, {
-      attributes: { exclude: ['passwordHash'] }
-    });
+    const user = await User.findByPk(id);
 
     if (!user) {
       return res.status(404).json({
@@ -150,7 +157,7 @@ router.post('/', requireAdmin, userValidation, async (req, res) => {
       });
     }
 
-    const { name, email, password, role = 'user' } = req.body;
+    const { name, email, password, role = DEFAULT_ROLE } = req.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({ where: { email } });
@@ -229,12 +236,12 @@ router.put('/:id', async (req, res) => {
         .normalizeEmail(),
       body('role')
         .optional()
-        .isIn(['admin', 'manager', 'user'])
-        .withMessage('Role must be admin, manager, or user'),
+        .isIn(ROLES)
+        .withMessage(`Role must be one of: ${ROLES.join(', ')}`),
       body('password')
         .optional()
-        .isLength({ min: 6 })
-        .withMessage('Password must be at least 6 characters long'),
+        .isLength({ min: MIN_PASSWORD_LENGTH })
+        .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long`),
       body('isActive')
         .optional()
         .isBoolean()
@@ -251,11 +258,35 @@ router.put('/:id', async (req, res) => {
       });
     }
 
-    const user = await User.findByPk(id);
+    const user = await User.scope('withSecrets').findByPk(id);
     if (!user) {
       return res.status(404).json({
         error: 'User not found'
       });
+    }
+
+    // Changing your own password or email needs your current password, so a
+    // borrowed session or a stolen token is not enough to take the account.
+    const changesCredentials =
+      Boolean(updateData.password) ||
+      (updateData.email !== undefined && updateData.email !== user.email);
+
+    if (isSelfUpdate && changesCredentials) {
+      if (isDemoAccount(user)) {
+        return res.status(403).json({
+          error: 'The demo account\'s email and password cannot be changed'
+        });
+      }
+
+      const currentPassword = req.body.currentPassword;
+      const matches = typeof currentPassword === 'string' &&
+        await bcrypt.compare(currentPassword, user.passwordHash);
+      if (!matches) {
+        return res.status(400).json({
+          error: 'Current password is incorrect',
+          field: 'currentPassword'
+        });
+      }
     }
 
     // Hash password if provided

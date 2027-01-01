@@ -1,7 +1,7 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const { Activity, Contact, Deal } = require('../models');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const router = express.Router();
 
@@ -244,7 +244,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/activities - Create new activity
-router.post('/', activityValidation, async (req, res) => {
+router.post('/', requirePermission('activities.create'), activityValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -299,7 +299,7 @@ router.post('/', activityValidation, async (req, res) => {
 });
 
 // PUT /api/activities/:id - Update activity
-router.put('/:id', activityValidation, async (req, res) => {
+router.put('/:id', requirePermission('activities.edit'), activityValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -349,7 +349,7 @@ router.put('/:id', activityValidation, async (req, res) => {
 });
 
 // DELETE /api/activities/:id - Delete activity
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requirePermission('activities.delete'), async (req, res) => {
   try {
     const { id } = req.params;
     const activity = await Activity.findByPk(id);

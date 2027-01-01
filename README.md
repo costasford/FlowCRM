@@ -82,7 +82,8 @@ This is a **production application** with real user registration and authenticat
    npm install
    # Configure your .env file with database credentials
    npm run migrate
-   npm run seed
+   npm run seed          # optional: sample data and a demo login
+   npm run create-admin  # your own admin account
    npm run dev
    ```
 
