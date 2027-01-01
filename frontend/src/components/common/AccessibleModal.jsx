@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, memo, useCallback } from 'react';
+import React, { useEffect, useId, useRef, memo, useCallback } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 
 const AccessibleModal = memo(({ 
@@ -12,8 +12,8 @@ const AccessibleModal = memo(({
 }) => {
   const modalRef = useRef(null);
   const previousFocusRef = useRef(null);
-  const titleId = `modal-title-${Date.now()}`;
-  const descriptionId = `modal-description-${Date.now()}`;
+  const titleId = useId();
+  const descriptionId = useId();
 
   // Size classes
   const sizeClasses = {
@@ -28,9 +28,9 @@ const AccessibleModal = memo(({
       // Store the currently focused element
       previousFocusRef.current = document.activeElement;
       
-      // Focus the modal when it opens
+      // Focus the modal when it opens, unless the user is already typing in it
       const timer = setTimeout(() => {
-        if (modalRef.current) {
+        if (modalRef.current && !modalRef.current.contains(document.activeElement)) {
           modalRef.current.focus();
         }
       }, 100);
@@ -129,10 +129,10 @@ const AccessibleModal = memo(({
           ref={modalRef}
           tabIndex={-1}
           data-testid="modal-panel"
-          className={`inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle ${sizeClasses[size]} sm:w-full`}
+          className={`inline-block align-bottom bg-white rounded-lg text-left shadow-xl transform transition-all sm:my-8 sm:align-middle ${sizeClasses[size]} sm:w-full`}
         >
           {/* Header */}
-          <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+          <div className="bg-white rounded-lg px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
             <div className="flex items-center justify-between mb-4">
               <h3 id={titleId} className="text-lg leading-6 font-medium text-gray-900">
                 {title}

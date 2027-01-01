@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import PropertyDetail from '../../pages/PropertyDetail';
 import * as api from '../../utils/api';
@@ -82,5 +82,28 @@ describe('Property page', () => {
     renderPage();
 
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  test.each([
+    ['property', /^Delete$/, 'propertiesAPI', 'This property still has 1 open deal and 2 open maintenance requests. Close them first.'],
+    ['unit', 'Remove 1B', 'unitsAPI', 'This unit still has 1 draft lease. Close them first.'],
+  ])('a %s that cannot be deleted stays, with the reason', async (_what, name, client, reason) => {
+    usePermissions.mockReturnValue({ ui: all });
+    window.confirm = jest.fn(() => true);
+    api[client].delete.mockRejectedValueOnce({ response: { status: 409, data: { error: reason } } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    expect(screen.getByRole('heading', { name: 'Harbor View Apartments' })).toBeInTheDocument();
+    expect(screen.getByText('1B')).toBeInTheDocument();
+  });
+
+  test('editing shows the current owner by name', async () => {
+    usePermissions.mockReturnValue({ ui: all });
+    api.propertiesAPI.getById.mockResolvedValue({ property: { ...property, ownerContactId: 'c5', owner: { id: 'c5', name: 'Olive Park' } } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveValue('Olive Park');
   });
 });

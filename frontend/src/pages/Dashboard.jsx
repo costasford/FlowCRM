@@ -46,16 +46,6 @@ const Dashboard = () => {
     }).format(amount);
   }, []);
 
-  const formatDate = useCallback((dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-    });
-  }, []);
-
-
-
-
   const formatTimeAgo = useCallback((dateString) => {
     const date = new Date(dateString);
     const now = new Date();
@@ -197,13 +187,13 @@ const Dashboard = () => {
       {/* Dashboard Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <AsyncErrorBoundary operation="loading recent tasks" size="normal">
-          <RecentTasks tasks={recentTasksSliced} formatDate={formatDate} />
+          <RecentTasks tasks={recentTasksSliced} />
         </AsyncErrorBoundary>
         <AsyncErrorBoundary operation="loading recent contacts" size="normal">
           <RecentContacts contacts={recentContactsSliced} />
         </AsyncErrorBoundary>
         <AsyncErrorBoundary operation="loading recent deals" size="normal">
-          <RecentDeals deals={recentDealsSliced} formatCurrency={formatCurrency} />
+          <RecentDeals deals={recentDealsSliced} />
         </AsyncErrorBoundary>
         <AsyncErrorBoundary operation="loading recent activities" size="normal">
           <RecentActivities activities={recentActivitiesSliced} formatTimeAgo={formatTimeAgo} />

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PlusIcon, DocumentTextIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, MagnifyingGlassIcon, DocumentTextIcon, ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import { leasesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
-import { formatDate, formatMoney, daysUntil, errorMessage, LEASE_STATUS_LABELS } from '../utils/format';
+import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { formatDate, formatMoney, daysUntil, todayISO, errorMessage, LEASE_STATUS_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { LEASE_TONES } from '../utils/tones';
 import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
+import Pagination from '../components/common/Pagination';
 import LeaseFormModal from '../components/leases/LeaseFormModal';
 
 const FILTERS = [
@@ -30,7 +32,7 @@ const Term = ({ lease }) => {
 };
 
 const tabClass = (selected) =>
-  `px-4 py-2 text-sm font-medium border-b-2 -mb-px ${selected ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`;
+  `px-4 py-2 text-sm font-medium border-b-2 -mb-px ${selected ? 'border-blue-600 text-blue-700 dark:text-blue-400' : 'border-transparent text-gray-600 hover:text-gray-900'}`;
 
 /** Turn rent-roll rows into a CSV file and hand it to the browser to save. */
 const downloadRentRoll = (rows) => {
@@ -43,35 +45,31 @@ const downloadRentRoll = (rows) => {
   const blob = new Blob([[header.map(quote).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = `rent-roll-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `rent-roll-${todayISO()}.csv`;
   link.click();
   URL.revokeObjectURL(link.href);
 };
 
-const LeaseList = ({ canManage, canDelete, refreshKey, onEdit, onChanged }) => {
+/** The filters and results of the lease list. Lives in the page, so they survive a look at the rent roll. */
+const useLeaseList = () => {
   const [filter, setFilter] = useState('active');
-  const [leases, setLeases] = useState(null);
-  const [loadError, setLoadError] = useState('');
+  const [search, setSearch] = useState('');
+  const term = useDebounced(search);
+  const { params } = FILTERS.find((candidate) => candidate.id === filter);
+  const list = usePagedList(leasesAPI.getAll, { ...params, search: term }, { key: 'leases' });
+  return { ...list, filter, setFilter, search, setSearch, searching: Boolean(term.trim()) };
+};
+
+const LeaseList = ({ list, canManage, canDelete, onEdit }) => {
+  const { filter, setFilter, search, setSearch } = list;
   const [actionError, setActionError] = useState('');
-
-  const load = useCallback(async () => {
-    setLoadError('');
-    try {
-      const params = FILTERS.find((candidate) => candidate.id === filter).params;
-      setLeases((await leasesAPI.getAll({ limit: 100, ...params })).leases || []);
-    } catch (error) {
-      setLoadError(errorMessage(error, 'The leases could not be loaded.'));
-    }
-  }, [filter]);
-
-  useEffect(() => { load(); }, [load, refreshKey]);
 
   const attempt = async (question, action) => {
     if (!window.confirm(question)) return;
     setActionError('');
     try {
       await action();
-      onChanged();
+      await list.reload();
     } catch (error) {
       setActionError(errorMessage(error));
     }
@@ -81,6 +79,12 @@ const LeaseList = ({ canManage, canDelete, refreshKey, onEdit, onChanged }) => {
 
   return (
     <div className="space-y-4">
+      <div className="relative">
+        <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+        <input type="search" aria-label="Search leases" placeholder="Search by tenant, property or unit…" className="input-field pl-10"
+          value={search} onChange={(event) => setSearch(event.target.value)} />
+      </div>
+
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter leases">
         {FILTERS.map((option) => (
           <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}
@@ -92,14 +96,14 @@ const LeaseList = ({ canManage, canDelete, refreshKey, onEdit, onChanged }) => {
 
       {actionError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>}
 
-      {loadError ? <LoadError message={loadError} onRetry={load} /> : leases === null ? <Spinner label="Loading leases" /> : (
+      {list.loading ? <Spinner label="Loading leases" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> : (
         <div className="card">
-          {leases.length === 0 ? (
-            <EmptyState icon={DocumentTextIcon} title="No leases here">
-              {filter === 'expiring' ? 'Nothing ends in the next 60 days.' : 'Leases you create appear in this list.'}
+          {list.items.length === 0 ? (
+            <EmptyState icon={DocumentTextIcon} title={list.searching ? 'No leases match' : 'No leases here'}>
+              {list.searching ? 'Try a different search or filter.' : filter === 'expiring' ? 'Nothing ends in the next 60 days.' : 'Leases you create appear in this list.'}
             </EmptyState>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="min-w-[640px] w-full text-sm">
                 <thead>
                   <tr className="text-left text-gray-500 border-b border-gray-200">
@@ -112,7 +116,7 @@ const LeaseList = ({ canManage, canDelete, refreshKey, onEdit, onChanged }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                  {leases.map((lease) => (
+                  {list.items.map((lease) => (
                     <tr key={lease.id}>
                       <th scope="row" className="py-3 pr-4 text-left font-medium text-gray-900">{lease.tenant?.name}</th>
                       <td className="py-3 pr-4">
@@ -143,6 +147,7 @@ const LeaseList = ({ canManage, canDelete, refreshKey, onEdit, onChanged }) => {
           )}
         </div>
       )}
+      {!list.error && <Pagination pagination={list.pagination} onPage={list.setPage} noun={['lease', 'leases']} />}
     </div>
   );
 };
@@ -195,7 +200,7 @@ const RentRoll = ({ refreshKey }) => {
         {rows.length === 0 ? (
           <EmptyState icon={DocumentTextIcon} title="No units yet">Add units to a property to see them here.</EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="min-w-[640px] w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500 border-b border-gray-200">
@@ -237,8 +242,14 @@ const Leases = () => {
   const { ui } = usePermissions();
   const [tab, setTab] = useState('leases');
   const [dialog, setDialog] = useState(null); // { lease } to edit, {} for a new one
-  const [refreshKey, setRefreshKey] = useState(0);
-  const refresh = () => setRefreshKey((key) => key + 1);
+  const [rentRollKey, setRentRollKey] = useState(0);
+  const list = useLeaseList();
+
+  const saved = () => {
+    setDialog(null);
+    list.reload();
+    setRentRollKey((key) => key + 1);
+  };
 
   return (
     <div className="space-y-6">
@@ -262,11 +273,10 @@ const Leases = () => {
       </div>
 
       {tab === 'leases'
-        ? <LeaseList canManage={ui.canManageLeases} canDelete={ui.canDeleteLeases} refreshKey={refreshKey} onEdit={(lease) => setDialog({ lease })} onChanged={refresh} />
-        : <RentRoll refreshKey={refreshKey} />}
+        ? <LeaseList list={list} canManage={ui.canManageLeases} canDelete={ui.canDeleteLeases} onEdit={(lease) => setDialog({ lease })} />
+        : <RentRoll refreshKey={rentRollKey} />}
 
-      <LeaseFormModal isOpen={dialog !== null} lease={dialog?.lease || null} onClose={() => setDialog(null)}
-        onSaved={() => { setDialog(null); refresh(); }} />
+      <LeaseFormModal isOpen={dialog !== null} lease={dialog?.lease || null} onClose={() => setDialog(null)} onSaved={saved} />
     </div>
   );
 };

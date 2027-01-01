@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Properties from '../../pages/Properties';
 import * as api from '../../utils/api';
@@ -71,5 +71,42 @@ describe('Properties page', () => {
     api.propertiesAPI.getAll.mockResolvedValue({ properties: [property()] });
     screen.getByRole('button', { name: 'Try again' }).click();
     await waitFor(() => expect(screen.getByRole('link', { name: /Harbor View Apartments/ })).toBeInTheDocument());
+  });
+
+  test('searches and filters on the server, and says when nothing matches', async () => {
+    api.propertiesAPI.getAll.mockResolvedValue({ properties: [property()] });
+    renderPage();
+    await screen.findByRole('link', { name: /Harbor View Apartments/ });
+    expect(api.propertiesAPI.getAll.mock.calls).toEqual([[{ page: 1, limit: 24 }]]);
+
+    api.propertiesAPI.getAll.mockResolvedValue({ properties: [] });
+    fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value: 'mixed' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search properties' }), { target: { value: 'mill' } });
+    expect(await screen.findByText('No properties match')).toBeInTheDocument();
+    await waitFor(() => expect(api.propertiesAPI.getAll).toHaveBeenLastCalledWith({ page: 1, limit: 24, type: 'mixed', search: 'mill' }));
+  });
+
+  test('more properties than fit on a page can be reached', async () => {
+    api.propertiesAPI.getAll.mockImplementation(async ({ page }) => ({
+      properties: [property({ name: `Building ${page}` })], pagination: { currentPage: page, totalPages: 2, totalCount: 30, limit: 24 }
+    }));
+    renderPage();
+    expect(await screen.findByText('1–24 of 30 properties')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('link', { name: /Building 2/ })).toBeInTheDocument();
+  });
+
+  test('a new property can be given an owner, found by name', async () => {
+    api.propertiesAPI.getAll.mockResolvedValue({ properties: [] });
+    api.contactsAPI.getAll.mockResolvedValue({ contacts: [{ id: 'c5', name: 'Olive Park', type: 'owner' }] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Add property/ }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Mill House' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Owner' }), { target: { value: 'olive' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Olive Park' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add property' }).pop());
+
+    await waitFor(() => expect(api.propertiesAPI.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Mill House', ownerContactId: 'c5' })));
+    expect(api.contactsAPI.getAll).toHaveBeenLastCalledWith({ limit: 20, type: 'owner', search: 'olive' });
   });
 });

@@ -28,6 +28,9 @@ const LeaseEnd = ({ endDate }) => {
   return <span className="text-gray-500">Ends {formatDate(endDate)}</span>;
 };
 
+// The buttons can be a screen or more below the message, so bring it into view.
+const scrollToMessage = (node) => node?.scrollIntoView?.({ block: 'center' });
+
 const PropertyDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -56,6 +59,7 @@ const PropertyDetail = () => {
 
   const saved = () => {
     setDialog(null);
+    setActionError('');
     load();
   };
 
@@ -139,7 +143,7 @@ const PropertyDetail = () => {
       </div>
 
       {actionError && (
-        <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>
+        <div role="alert" ref={scrollToMessage} className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
@@ -168,7 +172,7 @@ const PropertyDetail = () => {
             {ui.canManageUnits ? 'Add the units in this property. A single-family home is one unit.' : 'A manager can add units.'}
           </EmptyState>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="min-w-[640px] w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500 border-b border-gray-200">

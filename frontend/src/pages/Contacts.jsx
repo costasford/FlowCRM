@@ -1,630 +1,191 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { PlusIcon, MagnifyingGlassIcon, UsersIcon } from '@heroicons/react/24/outline';
 import { contactsAPI } from '../utils/api';
-import { PlusIcon, MagnifyingGlassIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { usePermissions } from '../hooks/usePermissions';
-import PermissionGate, { PermissionButton } from '../components/common/PermissionGate';
-import { PERMISSIONS } from '../utils/permissions';
+import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { formatDate, errorMessage, CONTACT_TYPE_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { CONTACT_TONES } from '../utils/tones';
-import { CONTACT_TYPE_LABELS } from '../utils/format';
+import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
+import Pagination from '../components/common/Pagination';
+import AccessibleModal from '../components/common/AccessibleModal';
+import FormModal from '../components/common/FormModal';
+import Field from '../components/common/Field';
 
-// Contact components
-import SectionErrorBoundary from '../components/common/SectionErrorBoundary';
-import AsyncErrorBoundary from '../components/common/AsyncErrorBoundary';
-import ModalErrorBoundary from '../components/common/ModalErrorBoundary';
+const EMPTY = { name: '', email: '', phone: '', type: 'prospect', companyName: '' };
+
+const ContactFormModal = ({ isOpen, onClose, onSaved, contact = null }) => {
+  const [form, setForm] = useState(EMPTY);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setForm(contact ? Object.fromEntries(Object.keys(EMPTY).map((key) => [key, contact[key] ?? ''])) : EMPTY);
+  }, [isOpen, contact]);
+
+  const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  const submit = async () => {
+    if (contact) await contactsAPI.update(contact.id, form);
+    else await contactsAPI.create(form);
+    onSaved();
+  };
+
+  return (
+    <FormModal isOpen={isOpen} onClose={onClose} onSubmit={submit} size="md" title={contact ? 'Edit contact' : 'Add contact'} submitLabel={contact ? 'Save contact' : 'Add contact'}>
+      <Field label="Name" required value={form.name} onChange={set('name')} maxLength={255} autoComplete="off" />
+      <Field label="Email" type="email" value={form.email} onChange={set('email')} maxLength={255} autoComplete="off" />
+      <Field label="Phone" type="tel" value={form.phone} onChange={set('phone')} maxLength={20} autoComplete="off" />
+      <Field label="Type" as="select" value={form.type} onChange={set('type')}>
+        {Object.entries(CONTACT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </Field>
+      <Field label="Company" value={form.companyName} onChange={set('companyName')} maxLength={255} autoComplete="off" placeholder="Where they work, if relevant" />
+    </FormModal>
+  );
+};
+
+const ContactDetailsModal = ({ contact, onClose, onEdit, onDelete }) => {
+  const details = contact ? [
+    ['Name', contact.name],
+    ['Email', contact.email],
+    ['Phone', contact.phone],
+    ['Type', CONTACT_TYPE_LABELS[contact.type] || contact.type],
+    ['Company', contact.companyName],
+    ['Added', formatDate(contact.createdAt)]
+  ] : [];
+
+  return (
+    <AccessibleModal isOpen={contact !== null} onClose={onClose} title="Contact details">
+      <dl className="space-y-4">
+        {details.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-sm font-medium text-gray-700">{label}</dt>
+            <dd className="mt-1 text-sm text-gray-900 break-words">{value || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-4 flex flex-wrap justify-end gap-3 pt-4 border-t border-gray-200">
+        {onDelete && <button type="button" className="btn-secondary text-red-700" onClick={onDelete}>Delete</button>}
+        {onEdit && <button type="button" className="btn-secondary" onClick={onEdit}>Edit</button>}
+        <button type="button" className="btn-primary" onClick={onClose}>Close</button>
+      </div>
+    </AccessibleModal>
+  );
+};
+
+// The buttons can be a screen or more below the message, so bring it into view.
+const scrollToMessage = (node) => node?.scrollIntoView?.({ block: 'center' });
 
 const Contacts = () => {
-  const [contacts, setContacts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(10);
-  const [totalContacts, setTotalContacts] = useState(0);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showViewModal, setShowViewModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [selectedContact, setSelectedContact] = useState(null);
-  const [submitError, setSubmitError] = useState('');
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    type: 'prospect',
-    companyName: ''
-  });
-  const [typeFilter, setTypeFilter] = useState('');
+  const { ui, canEditRecord } = usePermissions();
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState('');
+  const [actionError, setActionError] = useState('');
+  // Which dialog is open: { kind: 'form' | 'details', contact? }
+  const [dialog, setDialog] = useState(null);
 
-  const { canEditRecord, canViewAllRecords, userId } = usePermissions();
+  const term = useDebounced(search);
+  const list = usePagedList(contactsAPI.getAll, { search: term, type }, { key: 'contacts' });
+  const filtered = Boolean(term.trim() || type);
 
-  useEffect(() => {
-    fetchContacts();
-  }, []);
+  const canEdit = (contact) => canEditRecord('contacts', contact);
+  const canDelete = (contact) => ui.canDeleteContacts && canEdit(contact);
 
-  // Debounced search effect
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (searchTerm !== '') {
-        setCurrentPage(1);
-        fetchContacts(searchTerm, 1);
-      } else {
-        fetchContacts('', 1);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchTerm, typeFilter]);
-
-  const handlePageChange = (newPage) => {
-    setCurrentPage(newPage);
-    fetchContacts(searchTerm, newPage);
+  const saved = () => {
+    setDialog(null);
+    setActionError('');
+    list.reload();
   };
 
-  const fetchContacts = async (search = searchTerm, page = currentPage) => {
+  const remove = async (contact) => {
+    if (!window.confirm(`Delete ${contact.name}?`)) return;
+    setDialog(null);
+    setActionError('');
     try {
-      const params = {
-        page,
-        limit: itemsPerPage,
-        search: search.trim(),
-        ...(typeFilter ? { type: typeFilter } : {}),
-        ...(canViewAllRecords('contacts') ? {} : { userId })
-      };
-      
-      const response = await contactsAPI.getAll(params);
-      setContacts(response.contacts || []);
-      setTotalContacts(response.pagination?.totalCount || 0);
-      setCurrentPage(response.pagination?.currentPage || 1);
+      await contactsAPI.delete(contact.id);
+      await list.reload();
     } catch (error) {
-      console.error('Failed to fetch contacts:', error);
-    } finally {
-      setLoading(false);
+      setActionError(errorMessage(error));
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitError('');
-    try {
-      if (showEditModal && selectedContact) {
-        await contactsAPI.update(selectedContact.id, formData);
-        setShowEditModal(false);
-      } else {
-        await contactsAPI.create(formData);
-        setShowAddModal(false);
-      }
-      setFormData({ name: '', email: '', phone: '', type: 'prospect', companyName: '' });
-      setSelectedContact(null);
-      fetchContacts();
-    } catch (error) {
-      console.error('Failed to save contact:', error);
-      setSubmitError(error.userMessage || 'Failed to save contact. Please check your input and try again.');
-    }
-  };
-
-  const handleEditContact = (contact) => {
-    setSelectedContact(contact);
-    setFormData({
-      name: contact.name || '',
-      email: contact.email || '',
-      phone: contact.phone || '',
-      type: contact.type || 'prospect',
-      companyName: contact.companyName || ''
-    });
-    setSubmitError('');
-    setShowEditModal(true);
-  };
-
-  const handleDeleteContact = async (contactId) => {
-    if (!window.confirm('Are you sure you want to delete this contact?')) {
-      return;
-    }
-    
-    try {
-      await contactsAPI.delete(contactId);
-      fetchContacts();
-    } catch (error) {
-      console.error('Failed to delete contact:', error);
-      alert('Failed to delete contact. Please try again.');
-    }
-  };
-
-  const handleViewContact = (contact) => {
-    setSelectedContact(contact);
-    setShowViewModal(true);
-  };
-
-  // Calculate pagination info
-  const totalPages = Math.ceil(totalContacts / itemsPerPage);
-  const startItem = (currentPage - 1) * itemsPerPage + 1;
-  const endItem = Math.min(currentPage * itemsPerPage, totalContacts);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
+  const viewed = dialog?.kind === 'details' ? dialog.contact : null;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex-auto">
+      <div className="sm:flex sm:items-center">
+        <div className="sm:flex-auto">
           <h1 className="text-2xl font-bold text-gray-900">Contacts</h1>
-          <p className="mt-2 text-sm text-gray-700">
-            Prospects, tenants, owners and vendors.
-          </p>
+          <p className="mt-2 text-sm text-gray-700">Prospects, tenants, owners and vendors.</p>
         </div>
-        <div className="mt-4 sm:mt-0 sm:ml-4 flex-shrink-0">
-          <PermissionButton
-            permission={PERMISSIONS.CONTACTS_CREATE}
-            className="btn-primary w-full sm:w-auto"
-            onClick={() => {
-              setSubmitError('');
-              setFormData({ name: '', email: '', phone: '', type: 'prospect', companyName: '' });
-              setShowAddModal(true);
-            }}
-          >
-            <PlusIcon className="h-4 w-4 mr-2" />
-            Add Contact
-          </PermissionButton>
-        </div>
+        {ui.canCreateContacts && (
+          <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
+            <button type="button" className="btn-primary inline-flex items-center" onClick={() => setDialog({ kind: 'form' })}>
+              <PlusIcon className="h-4 w-4 mr-2" aria-hidden="true" />Add contact
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Search and type filter */}
       <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search contacts..."
-            className="pl-10 w-full sm:w-80 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
+        <div className="relative flex-1">
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+          <input type="search" aria-label="Search contacts" placeholder="Search by name, email, phone or company…" className="input-field pl-10"
+            value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
-        <select
-          aria-label="Filter by type"
-          className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          value={typeFilter}
-          onChange={(e) => { setCurrentPage(1); setTypeFilter(e.target.value); }}
-        >
+        <select aria-label="Filter by type" className="input-field sm:w-48" value={type} onChange={(event) => setType(event.target.value)}>
           <option value="">All types</option>
-          {Object.entries(CONTACT_TYPE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}s</option>
-          ))}
+          {Object.entries(CONTACT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </div>
 
-      {/* Results info */}
-      {!loading && (
-        <div className="text-sm text-gray-700">
-          Showing {contacts.length === 0 ? 0 : startItem} to {endItem} of {totalContacts} contacts
-          {searchTerm && ` matching "${searchTerm}"`}
-        </div>
-      )}
+      {actionError && <div role="alert" ref={scrollToMessage} className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>}
 
-      {/* Contacts List */}
-      <AsyncErrorBoundary operation="loading contacts" size="large">
+      {list.loading ? <Spinner label="Loading contacts" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> : (
         <div className="card">
-        {contacts.length === 0 && !loading ? (
-          <div className="text-center py-12">
-            <svg
-              className="mx-auto h-12 w-12 text-gray-400"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-              />
-            </svg>
-            <h3 className="mt-2 text-sm font-medium text-gray-900">
-              {searchTerm ? 'No contacts found' : 'No contacts'}
-            </h3>
-            <p className="mt-1 text-sm text-gray-500">
-              {searchTerm 
-                ? `No contacts match "${searchTerm}". Try a different search term.`
-                : 'Get started by creating a new contact.'
-              }
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-hidden">
+          {list.items.length === 0 ? (
+            <EmptyState icon={UsersIcon} title={filtered ? 'No contacts match' : 'No contacts yet'}>
+              {filtered ? 'Try a different search or type.' : 'People you add appear here.'}
+            </EmptyState>
+          ) : (
             <ul className="divide-y divide-gray-200">
-              {contacts.map((contact) => (
-                <li key={contact.id} className="px-4 py-4 sm:px-6 hover:bg-gray-50">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center">
-                      <div className="h-10 w-10 flex-shrink-0">
-                        <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center">
-                          <span className="text-sm font-medium text-blue-600">
-                            {contact.name?.charAt(0)?.toUpperCase() || '?'}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="ml-4 flex-1">
-                        <div className="text-sm font-medium text-gray-900">
-                          {contact.name}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {contact.email}
-                        </div>
-                        <div className="mt-1 sm:hidden text-xs text-gray-500 space-y-1">
-                          <div>{CONTACT_TYPE_LABELS[contact.type] || contact.type}</div>
-                          {contact.companyName && (
-                            <div>Company: {contact.companyName}</div>
-                          )}
-                          {contact.phone && (
-                            <div>Phone: {contact.phone}</div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    
-                    {/* Desktop layout */}
-                    <div className="hidden sm:flex sm:items-center sm:space-x-4">
+              {list.items.map((contact) => (
+                <li key={contact.id} className="py-4 sm:flex sm:items-center sm:justify-between gap-6">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-sm font-semibold text-gray-900 break-words min-w-0">{contact.name}</h2>
                       <Badge tone={CONTACT_TONES[contact.type]}>{CONTACT_TYPE_LABELS[contact.type] || contact.type}</Badge>
-                      {contact.companyName && (
-                        <div className="text-sm text-gray-500">
-                          {contact.companyName}
-                        </div>
-                      )}
-                      <div className="text-sm text-gray-500">
-                        {contact.phone}
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <button 
-                          className="text-blue-600 hover:text-blue-900 text-sm font-medium"
-                          onClick={() => handleViewContact(contact)}
-                        >
-                          View
-                        </button>
-                        {canEditRecord('contacts', contact) && (
-                          <button 
-                            className="text-green-600 hover:text-green-900 text-sm font-medium"
-                            onClick={() => handleEditContact(contact)}
-                            title="Edit Contact"
-                          >
-                            <PencilIcon className="h-4 w-4" />
-                          </button>
-                        )}
-                        <PermissionGate permission={PERMISSIONS.CONTACTS_DELETE}>
-                          {canEditRecord('contacts', contact) && (
-                            <button 
-                              className="text-red-600 hover:text-red-900 text-sm font-medium"
-                              onClick={() => handleDeleteContact(contact.id)}
-                              title="Delete Contact"
-                            >
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
-                          )}
-                        </PermissionGate>
-                      </div>
                     </div>
-                    
-                    {/* Mobile actions */}
-                    <div className="mt-3 flex justify-end space-x-3 sm:hidden">
-                      <button 
-                        className="text-blue-600 hover:text-blue-900 text-sm font-medium"
-                        onClick={() => handleViewContact(contact)}
-                      >
-                        View
-                      </button>
-                      {canEditRecord('contacts', contact) && (
-                        <button 
-                          className="text-green-600 hover:text-green-900 text-sm font-medium"
-                          onClick={() => handleEditContact(contact)}
-                        >
-                          Edit
-                        </button>
-                      )}
-                      <PermissionGate permission={PERMISSIONS.CONTACTS_DELETE}>
-                        {canEditRecord('contacts', contact) && (
-                          <button 
-                            className="text-red-600 hover:text-red-900 text-sm font-medium"
-                            onClick={() => handleDeleteContact(contact.id)}
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </PermissionGate>
-                    </div>
+                    <p className="mt-1 text-sm text-gray-600 break-words">
+                      {[contact.companyName, contact.email, contact.phone].filter(Boolean).join(' · ') || 'No contact details'}
+                    </p>
+                  </div>
+                  <div className="mt-2 sm:mt-0 flex items-center gap-4 flex-none text-sm font-medium">
+                    <button type="button" className="py-1 text-blue-600 hover:text-blue-800" aria-label={`View ${contact.name}`}
+                      onClick={() => setDialog({ kind: 'details', contact })}>View</button>
+                    {canEdit(contact) && (
+                      <button type="button" className="py-1 text-blue-600 hover:text-blue-800" aria-label={`Edit ${contact.name}`}
+                        onClick={() => setDialog({ kind: 'form', contact })}>Edit</button>
+                    )}
+                    {canDelete(contact) && (
+                      <button type="button" className="py-1 text-red-700 hover:text-red-900" aria-label={`Delete ${contact.name}`}
+                        onClick={() => remove(contact)}>Delete</button>
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-      </div>
-      </AsyncErrorBoundary>
-
-      {/* Pagination */}
-      {totalPages > 1 && !loading && (
-        <div className="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 sm:px-6">
-          <div className="flex flex-1 justify-between sm:hidden">
-            <button
-              onClick={() => handlePageChange(currentPage - 1)}
-              disabled={currentPage === 1}
-              className="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Previous
-            </button>
-            <button
-              onClick={() => handlePageChange(currentPage + 1)}
-              disabled={currentPage === totalPages}
-              className="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Next
-            </button>
-          </div>
-          <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm text-gray-700">
-                Showing <span className="font-medium">{startItem}</span> to{' '}
-                <span className="font-medium">{endItem}</span> of{' '}
-                <span className="font-medium">{totalContacts}</span> results
-              </p>
-            </div>
-            <div>
-              <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm">
-                <button
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <span className="sr-only">Previous</span>
-                  <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clipRule="evenodd" />
-                  </svg>
-                </button>
-                
-                {/* Page numbers */}
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                  let pageNum;
-                  if (totalPages <= 5) {
-                    pageNum = i + 1;
-                  } else if (currentPage <= 3) {
-                    pageNum = i + 1;
-                  } else if (currentPage >= totalPages - 2) {
-                    pageNum = totalPages - 4 + i;
-                  } else {
-                    pageNum = currentPage - 2 + i;
-                  }
-                  
-                  return (
-                    <button
-                      key={pageNum}
-                      onClick={() => handlePageChange(pageNum)}
-                      className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold ${
-                        pageNum === currentPage
-                          ? 'z-10 bg-blue-600 text-white focus:z-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
-                          : 'text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0'
-                      }`}
-                    >
-                      {pageNum}
-                    </button>
-                  );
-                })}
-                
-                <button
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 focus:outline-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <span className="sr-only">Next</span>
-                  <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
-                  </svg>
-                </button>
-              </nav>
-            </div>
-          </div>
+          )}
         </div>
       )}
+      {!list.error && <Pagination pagination={list.pagination} onPage={list.setPage} noun={['contact', 'contacts']} />}
 
-      {/* Add/Edit Contact Modal */}
-      {(showAddModal || showEditModal) && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => { setShowAddModal(false); setShowEditModal(false); }}></div>
-            
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <form onSubmit={handleSubmit}>
-                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">{showEditModal ? 'Edit Contact' : 'Add New Contact'}</h3>
-
-                  {submitError && (
-                    <div role="alert" className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-                      <div className="font-medium">Error</div>
-                      <div className="text-sm mt-1">{submitError}</div>
-                    </div>
-                  )}
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Name *</label>
-                      <input
-                        type="text"
-                        required
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.name}
-                        onChange={(e) => setFormData({...formData, name: e.target.value})}
-                        placeholder="John Doe"
-                      />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Email *</label>
-                      <input
-                        type="email"
-                        required
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.email}
-                        onChange={(e) => setFormData({...formData, email: e.target.value})}
-                        placeholder="john@example.com"
-                      />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Phone</label>
-                      <input
-                        type="tel"
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.phone}
-                        onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                        placeholder="(555) 123-4567"
-                      />
-                    </div>
-                    
-                    <div>
-                      <label htmlFor="contact-type" className="block text-sm font-medium text-gray-700">Type</label>
-                      <select
-                        id="contact-type"
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.type}
-                        onChange={(e) => setFormData({...formData, type: e.target.value})}
-                      >
-                        {Object.entries(CONTACT_TYPE_LABELS).map(([value, label]) => (
-                          <option key={value} value={value}>{label}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Company</label>
-                      <input
-                        type="text"
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.companyName}
-                        onChange={(e) => setFormData({...formData, companyName: e.target.value})}
-                        placeholder="Where they work, if relevant"
-                      />
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                  <button
-                    type="submit"
-                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm"
-                  >
-                    {showEditModal ? 'Update Contact' : 'Add Contact'}
-                  </button>
-                  <button
-                    type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
-                    onClick={() => {
-                      setShowAddModal(false);
-                      setShowEditModal(false);
-                      setSelectedContact(null);
-                      setSubmitError('');
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* View Contact Modal */}
-      {showViewModal && selectedContact && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setShowViewModal(false)}></div>
-            
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Contact Details</h3>
-                
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Name</label>
-                    <p className="mt-1 text-sm text-gray-900">{selectedContact.name}</p>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Email</label>
-                    <p className="mt-1 text-sm text-gray-900">{selectedContact.email}</p>
-                  </div>
-                  
-                  {selectedContact.phone && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Phone</label>
-                      <p className="mt-1 text-sm text-gray-900">{selectedContact.phone}</p>
-                    </div>
-                  )}
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Type</label>
-                    <p className="mt-1 text-sm text-gray-900">{CONTACT_TYPE_LABELS[selectedContact.type] || selectedContact.type}</p>
-                  </div>
-
-                  {selectedContact.companyName && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Company</label>
-                      <p className="mt-1 text-sm text-gray-900">{selectedContact.companyName}</p>
-                    </div>
-                  )}
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Created</label>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {new Date(selectedContact.createdAt).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      })}
-                    </p>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button
-                  type="button"
-                  className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm"
-                  onClick={() => setShowViewModal(false)}
-                >
-                  Close
-                </button>
-                {canEditRecord('contacts', selectedContact) && (
-                  <button
-                    type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:mr-3 sm:w-auto sm:text-sm"
-                    onClick={() => {
-                      setShowViewModal(false);
-                      handleEditContact(selectedContact);
-                    }}
-                  >
-                    Edit
-                  </button>
-                )}
-                <PermissionGate permission={PERMISSIONS.CONTACTS_DELETE}>
-                  {canEditRecord('contacts', selectedContact) && (
-                    <button
-                      type="button"
-                      className="mt-3 w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:mt-0 sm:mr-3 sm:w-auto sm:text-sm"
-                      onClick={() => {
-                        setShowViewModal(false);
-                        handleDeleteContact(selectedContact.id);
-                      }}
-                    >
-                      Delete
-                    </button>
-                  )}
-                </PermissionGate>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ContactDetailsModal
+        contact={viewed}
+        onClose={() => setDialog(null)}
+        onEdit={viewed && canEdit(viewed) ? () => setDialog({ kind: 'form', contact: viewed }) : undefined}
+        onDelete={viewed && canDelete(viewed) ? () => remove(viewed) : undefined}
+      />
+      <ContactFormModal isOpen={dialog?.kind === 'form'} contact={dialog?.contact || null} onClose={() => setDialog(null)} onSaved={saved} />
     </div>
   );
 };

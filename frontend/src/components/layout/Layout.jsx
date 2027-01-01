@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { PERMISSIONS } from '../../utils/permissions';
 import ThemeToggle from '../common/ThemeToggle';
 import {
   HomeIcon,
   UsersIcon,
+  UserGroupIcon,
   BuildingOfficeIcon,
   DocumentTextIcon,
   WrenchScrewdriverIcon,
@@ -28,53 +31,159 @@ const navigation = [
   { name: 'Contacts', to: '/contacts', icon: UsersIcon },
   { name: 'Tasks', to: '/tasks', icon: ClipboardDocumentListIcon },
   { name: 'Activities', to: '/activities', icon: ClockIcon },
+  { name: 'Team', to: '/team', icon: UserGroupIcon, permission: PERMISSIONS.USERS_VIEW },
 ];
+
+/** The links to each section, for the sidebar on a desktop and the menu on a phone. */
+const NavLinks = ({ linkClass, iconClass, onNavigate }) => {
+  const { pathname } = useLocation();
+  const { hasPermission } = usePermissions();
+
+  return navigation.filter((item) => !item.permission || hasPermission(item.permission)).map((item) => {
+    const Icon = item.icon;
+    const isActive = pathname === item.to || (item.to !== '/' && pathname.startsWith(`${item.to}/`));
+    return (
+      <Link
+        key={item.name}
+        to={item.to}
+        className={`group flex items-center px-2 py-2 font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${linkClass} ${
+          isActive
+            ? 'bg-blue-100 text-blue-900 dark:bg-blue-900/50 dark:text-blue-100'
+            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100'
+        }`}
+        onClick={onNavigate}
+        aria-current={isActive ? 'page' : undefined}
+      >
+        <Icon className={`h-6 w-6 ${iconClass}`} />
+        {item.name}
+      </Link>
+    );
+  });
+};
+
+/**
+ * The button for the signed-in person and the menu it opens. The page holds two
+ * of these, one for desktops and one for phones, so each keeps its own state
+ * and only a press outside that same one closes it.
+ */
+const ProfileMenu = ({ buttonClass, panelClass, children }) => {
+  const [open, setOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const menuRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    // A pointer event covers a mouse, a finger and a pen alike.
+    const handlePointerDown = (event) => {
+      if (!menuRef.current?.contains(event.target)) setOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        ref={buttonRef}
+        onClick={() => setOpen(!open)}
+        className={`focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${buttonClass}`}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label="User menu"
+      >
+        {children}
+      </button>
+
+      {open && (
+        <div
+          className={`absolute bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50 ${panelClass}`}
+          role="menu"
+          aria-label="User account menu"
+        >
+          <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-700">
+            <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{user?.name}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user?.email}</p>
+          </div>
+          <Link
+            to="/account"
+            onClick={() => setOpen(false)}
+            className="flex items-center w-full px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
+            role="menuitem"
+          >
+            <Cog6ToothIcon className="h-4 w-4 mr-2" />
+            Account settings
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              logout();
+            }}
+            className="flex items-center w-full px-3 py-2 text-sm text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-inset"
+            role="menuitem"
+          >
+            <ArrowRightOnRectangleIcon className="h-4 w-4 mr-2" />
+            Sign Out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
-  const { user, logout } = useAuth();
-  const location = useLocation();
-  const profileRef = useRef(null);
+  const { user } = useAuth();
+  const sidebarRef = useRef(null);
+  const openButtonRef = useRef(null);
 
-  const handleLogout = () => {
-    logout();
-  };
-
-  // Close dropdown when clicking outside and handle keyboard navigation
+  // While the mobile menu is open, focus stays inside it; Escape closes it, and
+  // closing it returns focus to the button that opened it. It also closes when the
+  // window becomes wide enough (Tailwind's lg) for the sidebar to replace it.
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (profileRef.current && !profileRef.current.contains(event.target)) {
-        setProfileDropdownOpen(false);
-      }
-    };
+    if (!sidebarOpen) return undefined;
+    const opener = openButtonRef.current;
+    const controls = [...sidebarRef.current.querySelectorAll('a[href], button')];
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    first.focus();
 
     const handleKeyDown = (event) => {
-      // Close dropdowns and sidebar on Escape key
-      if (event.key === 'Escape') {
-        if (profileDropdownOpen) {
-          setProfileDropdownOpen(false);
-        }
-        if (sidebarOpen) {
-          setSidebarOpen(false);
-        }
+      if (event.key === 'Escape') setSidebarOpen(false);
+      if (event.key !== 'Tab') return;
+      const leaving = document.activeElement === (event.shiftKey ? first : last);
+      if (leaving || !sidebarRef.current.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
       }
     };
-
-    document.addEventListener('mousedown', handleClickOutside);
+    const handleResize = () => { if (window.innerWidth >= 1024) setSidebarOpen(false); };
     document.addEventListener('keydown', handleKeyDown);
-
+    window.addEventListener('resize', handleResize);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+      opener?.focus();
     };
-  }, [profileDropdownOpen, sidebarOpen]);
+  }, [sidebarOpen]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex">
       {/* Mobile sidebar */}
       <div
-        className={`fixed inset-0 z-40 lg:hidden ${sidebarOpen ? '' : 'hidden'}`}
+        ref={sidebarRef}
+        className={`fixed inset-0 z-40 lg:hidden ${sidebarOpen ? 'flex' : 'hidden'}`}
         role="dialog"
         aria-modal="true"
         aria-label="Navigation menu"
@@ -96,26 +205,7 @@ const Layout = () => {
               <ThemeToggle />
             </div>
             <nav className="mt-5 px-2 space-y-1" aria-label="Main navigation">
-              {navigation.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.to === '/' ? location.pathname === '/' : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
-                return (
-                  <Link
-                    key={item.name}
-                    to={item.to}
-                    className={`group flex items-center px-2 py-2 text-base font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
-                      isActive
-                        ? 'bg-blue-100 text-blue-900 dark:bg-blue-900/50 dark:text-blue-100'
-                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100'
-                    }`}
-                    onClick={() => setSidebarOpen(false)}
-                    aria-current={isActive ? 'page' : undefined}
-                  >
-                    <Icon className="mr-4 h-6 w-6" />
-                    {item.name}
-                  </Link>
-                );
-              })}
+              <NavLinks linkClass="text-base" iconClass="mr-4" onNavigate={() => setSidebarOpen(false)} />
             </nav>
           </div>
         </div>
@@ -131,86 +221,23 @@ const Layout = () => {
                 <ThemeToggle />
               </div>
               <nav className="mt-5 flex-1 px-2 space-y-1" aria-label="Main navigation">
-                {navigation.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = item.to === '/' ? location.pathname === '/' : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
-                  return (
-                    <Link
-                      key={item.name}
-                      to={item.to}
-                      className={`group flex items-center px-2 py-2 text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
-                        isActive
-                          ? 'bg-blue-100 text-blue-900 dark:bg-blue-900/50 dark:text-blue-100'
-                          : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100'
-                      }`}
-                      aria-current={isActive ? 'page' : undefined}
-                    >
-                      <Icon className="mr-3 h-6 w-6" />
-                      {item.name}
-                    </Link>
-                  );
-                })}
+                <NavLinks linkClass="text-sm" iconClass="mr-3" />
               </nav>
             </div>
 
             {/* User info */}
-            <div className="flex-shrink-0 flex border-t border-gray-200 dark:border-gray-700 p-4">
-              <div className="relative w-full" ref={profileRef}>
-                <button
-                  onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                  className="flex items-center w-full text-left hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg p-2 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                  aria-expanded={profileDropdownOpen}
-                  aria-haspopup="menu"
-                  aria-label="User menu"
-                >
-                  <div>
-                    <UserCircleIcon className="inline-block h-8 w-8 text-gray-400 dark:text-gray-500" />
-                  </div>
-                  <div className="ml-3 flex-1">
-                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{user?.name}</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{user?.role}</p>
-                  </div>
-                  <ChevronUpDownIcon className="h-4 w-4 text-gray-400 dark:text-gray-500" />
-                </button>
-
-                {/* Profile Dropdown */}
-                {profileDropdownOpen && (
-                  <div
-                    className="absolute bottom-full left-0 right-0 mb-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50"
-                    role="menu"
-                    aria-label="User account menu"
-                  >
-                    <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-700">
-                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{user?.name}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{user?.email}</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setProfileDropdownOpen(false);
-                        // Profile settings functionality would go here
-                      }}
-                      className="flex items-center w-full px-3 py-2 text-sm text-gray-400 dark:text-gray-600 cursor-not-allowed focus:outline-none"
-                      disabled
-                      role="menuitem"
-                      aria-disabled="true"
-                    >
-                      <Cog6ToothIcon className="h-4 w-4 mr-2" />
-                      Profile Settings (Coming Soon)
-                    </button>
-                    <button
-                      onClick={() => {
-                        setProfileDropdownOpen(false);
-                        handleLogout();
-                      }}
-                      className="flex items-center w-full px-3 py-2 text-sm text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-inset"
-                      role="menuitem"
-                    >
-                      <ArrowRightOnRectangleIcon className="h-4 w-4 mr-2" />
-                      Sign Out
-                    </button>
-                  </div>
-                )}
-              </div>
+            <div className="flex-shrink-0 border-t border-gray-200 dark:border-gray-700 p-4">
+              <ProfileMenu
+                buttonClass="flex items-center w-full text-left hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg p-2 transition-colors"
+                panelClass="bottom-full left-0 right-0 mb-2"
+              >
+                <UserCircleIcon className="flex-none h-8 w-8 text-gray-400 dark:text-gray-500" />
+                <span className="ml-3 flex-1 min-w-0">
+                  <span className="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{user?.name}</span>
+                  <span className="block text-xs text-gray-500 dark:text-gray-400 capitalize">{user?.role}</span>
+                </span>
+                <ChevronUpDownIcon className="flex-none h-4 w-4 text-gray-400 dark:text-gray-500" />
+              </ProfileMenu>
             </div>
           </div>
         </div>
@@ -222,6 +249,7 @@ const Layout = () => {
         <div className="lg:hidden flex items-center justify-between bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-2">
           <button
             className="text-gray-500 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 rounded-md p-1"
+            ref={openButtonRef}
             onClick={() => setSidebarOpen(true)}
             aria-label="Open navigation menu"
           >
@@ -230,55 +258,12 @@ const Layout = () => {
           <h1 className="text-xl font-semibold text-blue-600 dark:text-blue-400">FlowCRM</h1>
           <div className="flex items-center gap-1">
             <ThemeToggle />
-            <div className="relative">
-              <button
-                onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 rounded-md p-1"
-                aria-label="User menu"
-                aria-expanded={profileDropdownOpen}
-                aria-haspopup="menu"
-              >
-                <UserCircleIcon className="h-6 w-6" />
-              </button>
-
-              {/* Mobile Profile Dropdown */}
-              {profileDropdownOpen && (
-                <div
-                  className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-50"
-                  role="menu"
-                  aria-label="User account menu"
-                >
-                  <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-700">
-                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{user?.name}</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">{user?.email}</p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setProfileDropdownOpen(false);
-                      // Profile settings functionality would go here
-                    }}
-                    className="flex items-center w-full px-3 py-2 text-sm text-gray-400 dark:text-gray-600 cursor-not-allowed focus:outline-none"
-                    disabled
-                    role="menuitem"
-                    aria-disabled="true"
-                  >
-                    <Cog6ToothIcon className="h-4 w-4 mr-2" />
-                    Profile Settings (Coming Soon)
-                  </button>
-                  <button
-                    onClick={() => {
-                      setProfileDropdownOpen(false);
-                      handleLogout();
-                    }}
-                    className="flex items-center w-full px-3 py-2 text-sm text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-inset"
-                    role="menuitem"
-                  >
-                    <ArrowRightOnRectangleIcon className="h-4 w-4 mr-2" />
-                    Sign Out
-                  </button>
-                </div>
-              )}
-            </div>
+            <ProfileMenu
+              buttonClass="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 rounded-md p-1"
+              panelClass="right-0 top-full mt-2 w-64"
+            >
+              <UserCircleIcon className="h-6 w-6" />
+            </ProfileMenu>
           </div>
         </div>
 

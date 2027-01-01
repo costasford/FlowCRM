@@ -14,6 +14,7 @@ const KanbanColumn = ({
   deals,
   count,
   totalValue,
+  canEdit = true,
 }) => {
   const { setNodeRef } = useDroppable({
     id,
@@ -49,7 +50,7 @@ const KanbanColumn = ({
         ref={setNodeRef}
         className={`${color} min-h-[500px] p-3 rounded-b-lg flex-1`}
       >
-        <SortableContext items={deals.map(deal => deal.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={deals.map(deal => deal.id)} strategy={verticalListSortingStrategy} disabled={!canEdit}>
           <div className="space-y-3">
             {deals.map((deal) => (
               <DealCard key={deal.id} deal={deal} />

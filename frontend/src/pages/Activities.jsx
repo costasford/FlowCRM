@@ -1,354 +1,195 @@
-import React, { useState, useEffect } from 'react';
-import { activitiesAPI } from '../utils/api';
-import { 
-  PlusIcon, 
-  ClockIcon,
-  PhoneIcon,
-  EnvelopeIcon,
-  ChatBubbleLeftIcon,
-  UserGroupIcon,
-  CalendarIcon
+import React, { useEffect, useState } from 'react';
+import {
+  PlusIcon, MagnifyingGlassIcon, ClockIcon, PhoneIcon, EnvelopeIcon, ChatBubbleLeftIcon, UserGroupIcon, CalendarIcon, CheckCircleIcon
 } from '@heroicons/react/24/outline';
+import { activitiesAPI } from '../utils/api';
+import { usePermissions } from '../hooks/usePermissions';
+import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import Badge from '../components/common/Badge';
+import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
+import FormModal from '../components/common/FormModal';
+import Field from '../components/common/Field';
+import Pagination from '../components/common/Pagination';
+import { ContactPicker } from '../components/common/RecordPickers';
 
-const Activities = () => {
-  const [activities, setActivities] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filterType, setFilterType] = useState('all');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [submitError, setSubmitError] = useState('');
-  const [formData, setFormData] = useState({
-    type: 'note',
-    summary: '',
-    description: ''
-  });
+// `plural` names the type in the filter. Only types with `log` can be picked
+// when logging an activity by hand; the others describe changes to records.
+const TYPES = {
+  call: { label: 'Phone call', plural: 'Calls', icon: PhoneIcon, color: 'bg-blue-100 text-blue-600', log: true },
+  email: { label: 'Email', plural: 'Emails', icon: EnvelopeIcon, color: 'bg-green-100 text-green-600', log: true },
+  meeting: { label: 'Meeting', plural: 'Meetings', icon: UserGroupIcon, color: 'bg-purple-100 text-purple-600', log: true },
+  note: { label: 'Note', plural: 'Notes', icon: ChatBubbleLeftIcon, color: 'bg-gray-100 text-gray-600', log: true },
+  task_completed: { label: 'Task completed', plural: 'Completed tasks', icon: CheckCircleIcon, color: 'bg-orange-100 text-orange-600' },
+  deal_update: { label: 'Deal update', plural: 'Deal updates', icon: CalendarIcon, color: 'bg-yellow-100 text-yellow-600' },
+  other: { label: 'Other', plural: 'Other', icon: ChatBubbleLeftIcon, color: 'bg-gray-100 text-gray-600', log: true },
+};
+
+const OUTCOMES = {
+  positive: { label: 'Positive', tone: 'green' },
+  neutral: { label: 'Neutral', tone: 'gray' },
+  negative: { label: 'Negative', tone: 'red' },
+  no_response: { label: 'No response', tone: 'yellow' },
+};
+
+const EMPTY = { type: 'note', summary: '', contactId: '', outcome: '', description: '' };
+
+const ActivityFormModal = ({ isOpen, onClose, onSaved }) => {
+  const [form, setForm] = useState(EMPTY);
 
   useEffect(() => {
-    fetchActivities();
-  }, []);
+    if (isOpen) setForm(EMPTY);
+  }, [isOpen]);
 
-  const fetchActivities = async () => {
-    try {
-      const response = await activitiesAPI.getAll({ limit: 100 });
-      setActivities(response.activities || []);
-    } catch (error) {
-      console.error('Failed to fetch activities:', error);
-    } finally {
-      setLoading(false);
-    }
+  const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  const submit = async () => {
+    await activitiesAPI.create(form);
+    onSaved();
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitError('');
-    try {
-      await activitiesAPI.create(formData);
-      setShowAddModal(false);
-      setFormData({ type: 'note', summary: '', description: '' });
-      fetchActivities();
-    } catch (error) {
-      console.error('Failed to create activity:', error);
-      setSubmitError(error.userMessage || 'Failed to create activity. Please check your input and try again.');
-    }
-  };
-
-  const filteredActivities = activities.filter(activity => {
-    return filterType === 'all' || activity.type === filterType;
-  });
-
-  const getActivityIcon = (type) => {
-    const icons = {
-      call: PhoneIcon,
-      email: EnvelopeIcon,
-      meeting: UserGroupIcon,
-      note: ChatBubbleLeftIcon,
-      task_completed: ClockIcon,
-      deal_update: CalendarIcon,
-    };
-    const Icon = icons[type] || ChatBubbleLeftIcon;
-    return Icon;
-  };
-
-  const getActivityColor = (type) => {
-    const colors = {
-      call: 'bg-blue-100 text-blue-600',
-      email: 'bg-green-100 text-green-600',
-      meeting: 'bg-purple-100 text-purple-600',
-      note: 'bg-gray-100 text-gray-600',
-      task_completed: 'bg-orange-100 text-orange-600',
-      deal_update: 'bg-yellow-100 text-yellow-600',
-    };
-    return colors[type] || 'bg-gray-100 text-gray-600';
-  };
-
-  const formatDateTime = (dateString) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffInHours = Math.floor((now - date) / (1000 * 60 * 60));
-    
-    if (diffInHours < 1) {
-      const diffInMinutes = Math.floor((now - date) / (1000 * 60));
-      return diffInMinutes < 1 ? 'Just now' : `${diffInMinutes}m ago`;
-    } else if (diffInHours < 24) {
-      return `${diffInHours}h ago`;
-    } else {
-      return date.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    }
-  };
-
-  const groupActivitiesByDate = (activities) => {
-    const grouped = {};
-    activities.forEach(activity => {
-      const date = new Date(activity.timestamp || activity.createdAt).toDateString();
-      if (!grouped[date]) {
-        grouped[date] = [];
-      }
-      grouped[date].push(activity);
-    });
-    return grouped;
-  };
-
-  const formatDateGroup = (dateString) => {
-    const date = new Date(dateString);
-    const today = new Date().toDateString();
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toDateString();
-    
-    if (dateString === today) {
-      return 'Today';
-    } else if (dateString === yesterday) {
-      return 'Yesterday';
-    } else {
-      return date.toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric'
-      });
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+  return (
+    <FormModal isOpen={isOpen} onClose={onClose} onSubmit={submit} title="Log activity" submitLabel="Log activity">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Field label="Type" as="select" value={form.type} onChange={set('type')}>
+          {Object.entries(TYPES).filter(([, type]) => type.log).map(([value, type]) => <option key={value} value={value}>{type.label}</option>)}
+        </Field>
+        <Field label="Outcome" as="select" value={form.outcome} onChange={set('outcome')}>
+          <option value="">Not recorded</option>
+          {Object.entries(OUTCOMES).map(([value, outcome]) => <option key={value} value={value}>{outcome.label}</option>)}
+        </Field>
       </div>
-    );
-  }
+      <Field label="Summary" required value={form.summary} onChange={set('summary')} maxLength={500} placeholder="e.g. Called about the lease terms" />
+      <ContactPicker label="Who with" value={form.contactId} onChange={(id) => setForm((current) => ({ ...current, contactId: id }))}
+        hint="Optional. A call, email or meeting also updates when they were last contacted." />
+      <Field label="Details" as="textarea" rows={4} value={form.description} onChange={set('description')} maxLength={2000} />
+    </FormModal>
+  );
+};
 
-  const groupedActivities = groupActivitiesByDate(filteredActivities);
+const happenedAt = (activity) => new Date(activity.timestamp || activity.createdAt);
+
+/** The activities, newest first as the server sends them, as [{ day, activities }]. */
+const groupByDay = (activities) => {
+  const days = new Map();
+  activities.forEach((activity) => {
+    const day = happenedAt(activity).toDateString();
+    days.set(day, [...(days.get(day) || []), activity]);
+  });
+  return [...days].map(([day, entries]) => ({ day, activities: entries }));
+};
+
+const dayLabel = (day) => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === new Date().toDateString()) return 'Today';
+  if (day === yesterday.toDateString()) return 'Yesterday';
+  return new Date(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+};
+
+const TimelineEntry = ({ activity, isLast }) => {
+  const type = TYPES[activity.type] || TYPES.other;
+  const Icon = type.icon;
+  return (
+    <li className="relative flex gap-3">
+      {!isLast && <span className="absolute left-4 top-10 -bottom-5 -ml-px w-0.5 bg-gray-200" aria-hidden="true" />}
+      <span className={`h-8 w-8 flex-none rounded-full flex items-center justify-center ${type.color}`}>
+        <Icon className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only">{type.label}</span>
+      </span>
+      <div className="min-w-0 flex-1 pt-1.5">
+        <div className="flex justify-between gap-3">
+          <div className="min-w-0 break-words">
+            <p className="text-sm font-medium text-gray-900">{activity.summary}</p>
+            {activity.description && <p className="mt-1 text-sm text-gray-600">{activity.description}</p>}
+          </div>
+          <time dateTime={happenedAt(activity).toISOString()} className="flex-none text-xs text-gray-500">
+            {happenedAt(activity).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+          </time>
+        </div>
+        {(activity.contact || activity.deal || activity.outcome) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+            {activity.contact && <span>Contact: {activity.contact.name}</span>}
+            {activity.deal && <span>Deal: {activity.deal.title}</span>}
+            {OUTCOMES[activity.outcome] && <Badge tone={OUTCOMES[activity.outcome].tone}>{OUTCOMES[activity.outcome].label}</Badge>}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+};
+
+const Activities = () => {
+  const { ui } = usePermissions();
+  const [searchText, setSearchText] = useState('');
+  const [type, setType] = useState('');
+  const [showForm, setShowForm] = useState(false);
+
+  const search = useDebounced(searchText);
+  const list = usePagedList(activitiesAPI.getAll, { search, type }, { key: 'activities' });
+  const filtered = Boolean(search.trim() || type);
+
+  // What was just logged is the newest, so it is on the first page.
+  const onSaved = () => {
+    setShowForm(false);
+    if (list.page === 1) list.reload();
+    else list.setPage(1);
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="sm:flex sm:items-center">
         <div className="sm:flex-auto">
           <h1 className="text-2xl font-bold text-gray-900">Activities</h1>
-          <p className="mt-2 text-sm text-gray-700">
-            Track all interactions and activities with your properties and contacts
-          </p>
+          <p className="mt-2 text-sm text-gray-700">Calls, emails, meetings and notes, newest first.</p>
         </div>
-        <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => {
-              setSubmitError('');
-              setShowAddModal(true);
-            }}
-          >
-            <PlusIcon className="h-4 w-4 mr-2" />
-            Log Activity
-          </button>
-        </div>
-      </div>
-
-      {/* Filter */}
-      <div className="flex space-x-4">
-        <select
-          className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-        >
-          <option value="all">All Activities</option>
-          <option value="call">Calls</option>
-          <option value="email">Emails</option>
-          <option value="meeting">Meetings</option>
-          <option value="note">Notes</option>
-          <option value="other">Other</option>
-        </select>
-      </div>
-
-      {/* Activity Timeline */}
-      <div className="card">
-        {Object.keys(groupedActivities).length === 0 ? (
-          <div className="text-center py-12">
-            <ClockIcon className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-sm font-medium text-gray-900">No activities</h3>
-            <p className="mt-1 text-sm text-gray-500">
-              Get started by logging your first activity.
-            </p>
-            <div className="mt-6">
-              <button
-                type="button"
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                onClick={() => setShowAddModal(true)}
-              >
-                <PlusIcon className="h-4 w-4 mr-2" />
-                Log Activity
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flow-root">
-            <ul role="list" className="-mb-8">
-              {Object.entries(groupedActivities)
-                .sort(([a], [b]) => new Date(b) - new Date(a))
-                .map(([dateGroup, dayActivities]) => (
-                <li key={dateGroup}>
-                  <div className="relative pb-8">
-                    <div className="sticky top-0 z-10 bg-white py-2">
-                      <h3 className="text-sm font-medium text-gray-900 bg-white px-2 py-1 rounded">
-                        {formatDateGroup(dateGroup)}
-                      </h3>
-                    </div>
-                    <ul className="space-y-6">
-                      {dayActivities.map((activity, activityIndex) => {
-                        const Icon = getActivityIcon(activity.type);
-                        const isLast = activityIndex === dayActivities.length - 1;
-                        
-                        return (
-                          <li key={activity.id} className="relative">
-                            {!isLast && (
-                              <span
-                                className="absolute top-8 left-5 -ml-px h-full w-0.5 bg-gray-200"
-                                aria-hidden="true"
-                              />
-                            )}
-                            <div className="relative flex space-x-3">
-                              <div>
-                                <span className={`h-8 w-8 rounded-full flex items-center justify-center ring-8 ring-white ${getActivityColor(activity.type)}`}>
-                                  <Icon className="h-4 w-4" aria-hidden="true" />
-                                </span>
-                              </div>
-                              <div className="min-w-0 flex-1 pt-1.5">
-                                <div className="flex justify-between">
-                                  <div className="flex-1">
-                                    <p className="text-sm font-medium text-gray-900">
-                                      {activity.summary}
-                                    </p>
-                                    <p className="text-sm text-gray-500">
-                                      {activity.description}
-                                    </p>
-                                    <div className="mt-1 flex items-center text-xs text-gray-500">
-                                      {activity.contact && (
-                                        <span className="mr-4">Contact: {activity.contact.name}</span>
-                                      )}
-                                      {activity.deal && (
-                                        <span className="mr-4">Deal: {activity.deal.title}</span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <div className="flex-shrink-0 text-xs text-gray-500">
-                                    {formatDateTime(activity.timestamp || activity.createdAt)}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                </li>
-              ))}
-            </ul>
+        {ui.canCreateActivities && (
+          <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
+            <button type="button" className="btn-primary inline-flex items-center" onClick={() => setShowForm(true)}>
+              <PlusIcon className="h-4 w-4 mr-2" aria-hidden="true" />Log activity
+            </button>
           </div>
         )}
       </div>
 
-      {/* Log Activity Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setShowAddModal(false)}></div>
-            
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <form onSubmit={handleSubmit}>
-                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Log New Activity</h3>
-                  
-                  {submitError && (
-                    <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-                      <div className="font-medium">Error</div>
-                      <div className="text-sm mt-1">{submitError}</div>
-                    </div>
-                  )}
-                  
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Activity Type</label>
-                      <select
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.type}
-                        onChange={(e) => setFormData({...formData, type: e.target.value})}
-                      >
-                        <option value="call">Phone Call</option>
-                        <option value="email">Email</option>
-                        <option value="meeting">Meeting</option>
-                        <option value="note">Note</option>
-                        <option value="other">Other</option>
-                      </select>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Title *</label>
-                      <input
-                        type="text"
-                        required
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.summary}
-                        onChange={(e) => setFormData({...formData, summary: e.target.value})}
-                        placeholder="e.g., Called client about lease terms"
-                      />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Description</label>
-                      <textarea
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        rows="4"
-                        value={formData.description}
-                        onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        placeholder="Activity details..."
-                      />
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                  <button
-                    type="submit"
-                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm"
-                  >
-                    Log Activity
-                  </button>
-                  <button
-                    type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
-                    onClick={() => setShowAddModal(false)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="relative flex-1">
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+          <input type="search" aria-label="Search activities" placeholder="Search by summary, details or contact…" className="input-field pl-10"
+            value={searchText} onChange={(event) => setSearchText(event.target.value)} />
         </div>
+        <select aria-label="Filter by type" className="input-field sm:w-48" value={type} onChange={(event) => setType(event.target.value)}>
+          <option value="">All types</option>
+          {Object.entries(TYPES).map(([value, option]) => <option key={value} value={value}>{option.plural}</option>)}
+        </select>
+      </div>
+
+      {list.error ? <LoadError message={list.error} onRetry={list.reload} /> : list.loading ? <Spinner label="Loading activities" /> : (
+        <>
+          <div className="card">
+            {list.items.length === 0 ? (
+              <EmptyState icon={ClockIcon} title={filtered ? 'No activities match' : 'No activities yet'}>
+                {filtered ? 'Try a different search or type.' : ui.canCreateActivities ? 'Log a call, email, meeting or note to start the timeline.' : 'Activities appear here as they are logged.'}
+              </EmptyState>
+            ) : (
+              <div className="space-y-8">
+                {groupByDay(list.items).map(({ day, activities }) => (
+                  <section key={day} aria-label={dayLabel(day)}>
+                    <h2 className="mb-4 text-sm font-semibold text-gray-900">{dayLabel(day)}</h2>
+                    <ul className="space-y-6">
+                      {activities.map((activity, index) => (
+                        <TimelineEntry key={activity.id} activity={activity} isLast={index === activities.length - 1} />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
+          <Pagination pagination={list.pagination} onPage={list.setPage} noun={['activity', 'activities']} />
+        </>
       )}
+
+      <ActivityFormModal isOpen={showForm} onClose={() => setShowForm(false)} onSaved={onSaved} />
     </div>
   );
 };

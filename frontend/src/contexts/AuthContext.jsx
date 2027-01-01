@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import { authAPI } from '../utils/api';
 import { tokenStorage } from '../utils/tokenStorage';
+import { errorMessage } from '../utils/format';
 
 const AuthContext = createContext();
 
@@ -15,27 +16,32 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Why the saved session could not be checked, if that was not a refusal.
+  const [startError, setStartError] = useState('');
 
   // Check if user is logged in on app start
-  useEffect(() => {
-    const initializeAuth = async () => {
-      try {
-        if (tokenStorage.hasToken()) {
-          // Try to get current user with token
-          const response = await authAPI.getCurrentUser();
-          if (response && response.user) {
-            setUser(response.user);
-          }
+  const resumeSession = useCallback(async () => {
+    setLoading(true);
+    setStartError('');
+    try {
+      if (tokenStorage.hasToken()) {
+        // Try to get current user with token
+        const response = await authAPI.getCurrentUser();
+        if (response && response.user) {
+          setUser(response.user);
         }
-      } catch (error) {
-        console.error('Auth initialization failed:', error);
-        tokenStorage.removeToken();
       }
-      setLoading(false);
-    };
-
-    initializeAuth();
+    } catch (error) {
+      console.error('Auth initialization failed:', error);
+      // Only a refused token is thrown away. After a dropped connection or a
+      // server restart it is still good, so the person can simply try again.
+      if (error.response?.status === 401) tokenStorage.removeToken();
+      else setStartError(errorMessage(error, 'FlowCRM could not be reached.'));
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => { resumeSession(); }, [resumeSession]);
 
   const login = async (email, password) => {
     try {
@@ -44,14 +50,16 @@ export const AuthProvider = ({ children }) => {
       
       // Store token in localStorage
       tokenStorage.setToken(token);
+      tokenStorage.clearSignedOutReason();
       setUser(userData);
+      setStartError('');
       
       return { success: true };
     } catch (error) {
       console.error('Login failed:', error);
       return { 
         success: false, 
-        error: error.userMessage || 'Login failed. Please try again.' 
+        error: errorMessage(error, 'Login failed. Please try again.') 
       };
     }
   };
@@ -63,6 +71,7 @@ export const AuthProvider = ({ children }) => {
       
       // Store token in localStorage
       tokenStorage.setToken(token);
+      tokenStorage.clearSignedOutReason();
       setUser(newUser);
       
       return { success: true };
@@ -70,14 +79,25 @@ export const AuthProvider = ({ children }) => {
       console.error('Registration failed:', error);
       return { 
         success: false, 
-        error: error.userMessage || 'Registration failed. Please try again.' 
+        error: errorMessage(error, 'Registration failed. Please try again.') 
       };
     }
   };
 
   const logout = async () => {
     tokenStorage.removeToken();
+    tokenStorage.clearSignedOutReason();
     setUser(null);
+    setStartError('');
+  };
+
+  /**
+   * Call after the signed-in person changes their own account. A changed
+   * password ends the old session, so the server sends a new token with it.
+   */
+  const updateUser = (updatedUser, token) => {
+    if (token) tokenStorage.setToken(token);
+    setUser(updatedUser);
   };
 
   const value = {
@@ -85,6 +105,9 @@ export const AuthProvider = ({ children }) => {
     login,
     logout,
     register,
+    updateUser,
+    resumeSession,
+    startError,
     loading
   };
 

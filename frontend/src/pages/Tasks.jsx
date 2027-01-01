@@ -1,518 +1,244 @@
-import React, { useState, useEffect } from 'react';
-import { tasksAPI } from '../utils/api';
-import { 
-  PlusIcon, 
-  MagnifyingGlassIcon, 
-  ClipboardDocumentListIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  ClockIcon,
-  PencilIcon,
-  TrashIcon
-} from '@heroicons/react/24/outline';
+import React, { useEffect, useState } from 'react';
+import { PlusIcon, MagnifyingGlassIcon, ClipboardDocumentListIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { tasksAPI, usersAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
-import { PermissionGate, PermissionButton } from '../components/common/PermissionGate';
-import { PERMISSIONS } from '../utils/permissions';
-import DateInput from '../components/common/DateInput';
-import { getPriorityColor } from '../utils/accessibleColors';
+import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { formatDate, daysUntil, errorMessage, PRIORITY_LABELS } from '../utils/format';
+import { PRIORITY_TONES } from '../utils/tones';
+import Badge from '../components/common/Badge';
+import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
+import FormModal from '../components/common/FormModal';
+import Field from '../components/common/Field';
+import Pagination from '../components/common/Pagination';
+import { ContactPicker } from '../components/common/RecordPickers';
 
-const Tasks = () => {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showViewModal, setShowViewModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [selectedTask, setSelectedTask] = useState(null);
-  const [submitError, setSubmitError] = useState('');
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    priority: 'medium',
-    dueDate: ''
-  });
+const STATUS_LABELS = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
+const isFinished = (task) => task.status === 'completed' || task.status === 'cancelled';
 
-  const { canEditRecord, canViewAllRecords, userId } = usePermissions();
+const EMPTY = { title: '', description: '', priority: 'medium', status: 'pending', dueDate: '', contactId: '' };
+
+const TaskFormModal = ({ isOpen, onClose, onSaved, task = null, userId, canAssign }) => {
+  const [form, setForm] = useState({ ...EMPTY, assignedUserId: '' });
+  const [users, setUsers] = useState([]);
+  const [usersFailed, setUsersFailed] = useState(false);
 
   useEffect(() => {
-    fetchTasks();
-  }, []);
+    if (!isOpen) return;
+    setForm(task
+      ? Object.fromEntries([...Object.keys(EMPTY), 'assignedUserId'].map((key) => [key, task[key] ?? '']))
+      : { ...EMPTY, assignedUserId: userId });
+  }, [isOpen, task, userId]);
 
-  const fetchTasks = async () => {
-    try {
-      // For agents, only fetch their own tasks if they can't view all
-      const params = canViewAllRecords('tasks') ? {} : { userId };
-      const response = await tasksAPI.getAll(params);
-      setTasks(response.tasks || []);
-    } catch (error) {
-      console.error('Failed to fetch tasks:', error);
-    } finally {
-      setLoading(false);
-    }
+  // Only managers and admins may read the user list.
+  useEffect(() => {
+    if (!isOpen || !canAssign) return;
+    setUsersFailed(false);
+    usersAPI.getAll({ isActive: true, limit: 100 })
+      .then((res) => setUsers(res.users || []))
+      .catch(() => { setUsers([]); setUsersFailed(true); });
+  }, [isOpen, canAssign]);
+
+  const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  const submit = async () => {
+    // The deal link is not on this form. Leaving it out of the request keeps it.
+    const { assignedUserId, ...data } = form;
+    if (canAssign) data.assignedUserId = assignedUserId;
+    if (task) await tasksAPI.update(task.id, data);
+    else await tasksAPI.create(data);
+    onSaved();
   };
 
-  const handleCompleteTask = async (taskId) => {
-    try {
-      await tasksAPI.complete(taskId);
-      // Update the local state
-      setTasks(tasks.map(task => 
-        task.id === taskId 
-          ? { ...task, status: 'completed', completedAt: new Date().toISOString() }
-          : task
-      ));
-    } catch (error) {
-      console.error('Failed to complete task:', error);
-    }
-  };
+  // The current assignee may be missing from the list, e.g. after being
+  // deactivated. Without their own option the select would show someone else.
+  const assignee = task ? { id: task.assignedUserId, name: task.assignedUser?.name || 'Current assignee' } : { id: userId, name: 'Me' };
+  const people = users.some((user) => user.id === assignee.id) ? users : [assignee, ...users];
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitError('');
-    try {
-      if (showEditModal && selectedTask) {
-        await tasksAPI.update(selectedTask.id, formData);
-        setShowEditModal(false);
-      } else {
-        await tasksAPI.create(formData);
-        setShowAddModal(false);
-      }
-      setFormData({ title: '', description: '', priority: 'medium', dueDate: '' });
-      setSelectedTask(null);
-      fetchTasks();
-    } catch (error) {
-      console.error('Failed to save task:', error);
-      setSubmitError(error.userMessage || 'Failed to save task. Please check your input and try again.');
-    }
-  };
-
-  const handleEditTask = (task) => {
-    setSelectedTask(task);
-    setFormData({
-      title: task.title || '',
-      description: task.description || '',
-      priority: task.priority || 'medium',
-      dueDate: task.dueDate ? task.dueDate.split('T')[0] : ''
-    });
-    setSubmitError('');
-    setShowEditModal(true);
-  };
-
-  const handleDeleteTask = async (taskId) => {
-    if (!window.confirm('Are you sure you want to delete this task?')) {
-      return;
-    }
-    
-    try {
-      await tasksAPI.delete(taskId);
-      fetchTasks();
-    } catch (error) {
-      console.error('Failed to delete task:', error);
-      alert('Failed to delete task. Please try again.');
-    }
-  };
-
-  const handleViewTask = (task) => {
-    setSelectedTask(task);
-    setShowViewModal(true);
-  };
-
-  const filteredTasks = tasks.filter(task => {
-    const matchesSearch = task.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      task.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      task.contact?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesFilter = filterStatus === 'all' || task.status === filterStatus;
-    
-    return matchesSearch && matchesFilter;
-  });
-
-
-  const getStatusIcon = (status, priority, dueDate) => {
-    if (status === 'completed') {
-      return <CheckCircleIcon className="h-5 w-5 text-green-500" />;
-    }
-    
-    const isOverdue = dueDate && new Date(dueDate) < new Date();
-    if (isOverdue) {
-      return <ExclamationTriangleIcon className="h-5 w-5 text-red-500" />;
-    }
-    
-    if (priority === 'urgent' || priority === 'high') {
-      return <ExclamationTriangleIcon className="h-5 w-5 text-orange-500" />;
-    }
-    
-    return <ClockIcon className="h-5 w-5 text-gray-400" />;
-  };
-
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+  return (
+    <FormModal isOpen={isOpen} onClose={onClose} onSubmit={submit} title={task ? 'Edit task' : 'New task'} submitLabel={task ? 'Save task' : 'Create task'}>
+      <Field label="Title" required value={form.title} onChange={set('title')} maxLength={255} placeholder="e.g. Call about the lease renewal" />
+      <Field label="Description" as="textarea" rows={3} value={form.description} onChange={set('description')} maxLength={2000} />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Field label="Priority" as="select" value={form.priority} onChange={set('priority')}>
+          {Object.entries(PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Field>
+        <Field label="Status" as="select" value={form.status} onChange={set('status')}>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Field>
+        <Field label="Due date" type="date" value={form.dueDate} onChange={set('dueDate')} />
+        {canAssign && (
+          <Field label="Assigned to" as="select" value={form.assignedUserId} onChange={set('assignedUserId')}
+            hint={usersFailed ? 'The list of people could not be loaded.' : undefined}>
+            {people.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
+          </Field>
+        )}
       </div>
-    );
+      <ContactPicker label="Contact" value={form.contactId} selectedLabel={task?.contact?.name}
+        onChange={(id) => setForm((current) => ({ ...current, contactId: id }))} />
+    </FormModal>
+  );
+};
+
+const STATUS_FILTERS = [
+  { id: 'active', label: 'To do' },
+  { id: 'completed', label: 'Completed' },
+  { id: '', label: 'All' },
+];
+const OWNER_FILTERS = [
+  { id: 'mine', label: 'Mine' },
+  { id: 'everyone', label: 'Everyone' },
+];
+
+const Pills = ({ label, options, value, onChange }) => (
+  <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+    {options.map((option) => (
+      <button key={option.id} type="button" aria-pressed={value === option.id} onClick={() => onChange(option.id)}
+        className={`px-3 py-1.5 rounded-full text-sm font-medium border ${value === option.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}`}>
+        {option.label}
+      </button>
+    ))}
+  </div>
+);
+
+const DueDate = ({ task }) => {
+  if (!task.dueDate) return null;
+  const days = isFinished(task) ? null : daysUntil(task.dueDate);
+  if (days !== null && days < 0) return <span className="font-medium text-red-700">Due {formatDate(task.dueDate)} (overdue)</span>;
+  if (days === 0) return <span className="font-medium text-orange-700">Due today</span>;
+  return <span>Due {formatDate(task.dueDate)}</span>;
+};
+
+const emptyMessage = ({ searching, status, mine }) => {
+  if (searching) return { title: 'No tasks match', text: status ? 'Try a different search, or look under All.' : 'Try a different search.' };
+  if (status === 'active') {
+    return { title: 'Nothing to do', text: mine ? 'You have no unfinished tasks.' : 'There are no unfinished tasks.' };
   }
+  if (status === 'completed') {
+    return { title: 'No completed tasks', text: mine ? 'Tasks assigned to you appear here once they are completed.' : 'Tasks appear here once they are completed.' };
+  }
+  return mine
+    ? { title: 'No tasks of yours', text: 'Tasks assigned to you appear here.' }
+    : { title: 'No tasks yet', text: 'Tasks appear here as they are added.' };
+};
+
+const Tasks = () => {
+  const { ui, userId } = usePermissions();
+  const [searchText, setSearchText] = useState('');
+  const [status, setStatus] = useState('active');
+  const [owner, setOwner] = useState('everyone');
+  const [actionError, setActionError] = useState('');
+  const [dialog, setDialog] = useState(null); // { task } to edit, {} for a new one
+
+  const search = useDebounced(searchText);
+  const mine = owner === 'mine';
+  const list = usePagedList(tasksAPI.getAll, { search, status, assignedUserId: mine ? userId : '' }, { key: 'tasks' });
+
+  const change = async (action) => {
+    setActionError('');
+    try {
+      await action();
+      await list.reload();
+    } catch (error) {
+      setActionError(errorMessage(error));
+    }
+  };
+
+  const complete = (task) => change(() => tasksAPI.complete(task.id));
+  // Fields left out of an update keep their value; the title is always required.
+  const reopen = (task) => change(() => tasksAPI.update(task.id, { title: task.title, status: 'pending' }));
+  const remove = (task) => {
+    if (window.confirm(`Delete "${task.title}"?`)) change(() => tasksAPI.delete(task.id));
+  };
+
+  const empty = emptyMessage({ searching: Boolean(search.trim()), status, mine });
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="sm:flex sm:items-center">
         <div className="sm:flex-auto">
           <h1 className="text-2xl font-bold text-gray-900">Tasks</h1>
-          <p className="mt-2 text-sm text-gray-700">
-            Manage your property-related tasks and follow-ups
-          </p>
+          <p className="mt-2 text-sm text-gray-700">Follow-ups and jobs for you and your team, soonest due first.</p>
         </div>
-        <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
-          <PermissionButton
-            permission={PERMISSIONS.TASKS_CREATE}
-            className="btn-primary"
-            onClick={() => {
-              setSubmitError('');
-              setFormData({ title: '', description: '', priority: 'medium', dueDate: '' });
-              setShowAddModal(true);
-            }}
-          >
-            <PlusIcon className="h-4 w-4 mr-2" />
-            Create Task
-          </PermissionButton>
-        </div>
-      </div>
-
-      {/* Search and Filter */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search tasks..."
-            className="pl-10 w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <select
-          className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-        >
-          <option value="all">All Tasks</option>
-          <option value="pending">Pending</option>
-          <option value="in_progress">In Progress</option>
-          <option value="completed">Completed</option>
-        </select>
-      </div>
-
-      {/* Tasks List */}
-      <div className="card">
-        {filteredTasks.length === 0 ? (
-          <div className="text-center py-12">
-            <ClipboardDocumentListIcon className="mx-auto h-12 w-12 text-gray-400" />
-            <h3 className="mt-2 text-sm font-medium text-gray-900">No tasks</h3>
-            <p className="mt-1 text-sm text-gray-500">
-              Get started by creating your first task.
-            </p>
-            <div className="mt-6">
-              <PermissionButton
-                permission={PERMISSIONS.TASKS_CREATE}
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                onClick={() => {
-                  setSubmitError('');
-                  setFormData({ title: '', description: '', priority: 'medium', dueDate: '' });
-                  setShowAddModal(true);
-                }}
-              >
-                <PlusIcon className="h-4 w-4 mr-2" />
-                Create Task
-              </PermissionButton>
-            </div>
-          </div>
-        ) : (
-          <div className="overflow-hidden">
-            <ul className="divide-y divide-gray-200">
-              {filteredTasks.map((task) => (
-                <li key={task.id} className="px-6 py-4 hover:bg-gray-50">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center">
-                      <div className="flex-shrink-0">
-                        {getStatusIcon(task.status, task.priority, task.dueDate)}
-                      </div>
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">
-                          {task.title}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {task.description}
-                        </div>
-                        <div className="flex items-center mt-1 text-sm text-gray-500">
-                          {task.contact && (
-                            <span className="mr-4">Contact: {task.contact.name}</span>
-                          )}
-                          {task.deal && (
-                            <span className="mr-4">Deal: {task.deal.title}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-3">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getPriorityColor(task.priority)}`}>
-                        {task.priority}
-                      </span>
-                      {task.dueDate && (
-                        <span className="text-xs text-gray-500">
-                          Due {formatDate(task.dueDate)}
-                        </span>
-                      )}
-                      {task.status !== 'completed' && (
-                        <button
-                          onClick={() => handleCompleteTask(task.id)}
-                          className="text-green-600 hover:text-green-900 text-sm font-medium"
-                        >
-                          Complete
-                        </button>
-                      )}
-                      <div className="flex items-center space-x-2">
-                        <button 
-                          className="text-blue-600 hover:text-blue-900 text-sm font-medium"
-                          onClick={() => handleViewTask(task)}
-                        >
-                          View
-                        </button>
-                        {canEditRecord('tasks', task) && (
-                          <button 
-                            className="text-green-600 hover:text-green-900 text-sm font-medium"
-                            onClick={() => handleEditTask(task)}
-                            title="Edit Task"
-                          >
-                            <PencilIcon className="h-4 w-4" />
-                          </button>
-                        )}
-                        <PermissionGate permission={PERMISSIONS.TASKS_DELETE}>
-                          {canEditRecord('tasks', task) && (
-                            <button 
-                              className="text-red-600 hover:text-red-900 text-sm font-medium"
-                              onClick={() => handleDeleteTask(task.id)}
-                              title="Delete Task"
-                            >
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
-                          )}
-                        </PermissionGate>
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+        {ui.canCreateTasks && (
+          <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
+            <button type="button" className="btn-primary inline-flex items-center" onClick={() => setDialog({})}>
+              <PlusIcon className="h-4 w-4 mr-2" aria-hidden="true" />New task
+            </button>
           </div>
         )}
       </div>
 
-      {/* Add/Edit Task Modal */}
-      {(showAddModal || showEditModal) && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => {
-              setShowAddModal(false);
-              setShowEditModal(false);
-            }}></div>
-            
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <form onSubmit={handleSubmit}>
-                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">
-                    {showEditModal ? 'Edit Task' : 'Create New Task'}
-                  </h3>
-                  
-                  {submitError && (
-                    <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-                      <div className="font-medium">Error</div>
-                      <div className="text-sm mt-1">{submitError}</div>
-                    </div>
-                  )}
-                  
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Title *</label>
-                      <input
-                        type="text"
-                        required
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.title}
-                        onChange={(e) => setFormData({...formData, title: e.target.value})}
-                        placeholder="e.g., Call client about lease renewal"
-                      />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Description</label>
-                      <textarea
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        rows="3"
-                        value={formData.description}
-                        onChange={(e) => setFormData({...formData, description: e.target.value})}
-                        placeholder="Task details..."
-                      />
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Priority</label>
-                      <select
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                        value={formData.priority}
-                        onChange={(e) => setFormData({...formData, priority: e.target.value})}
-                      >
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="urgent">Urgent</option>
-                      </select>
-                    </div>
-                    
-                    <div>
-                      <DateInput
-                        label="Due Date"
-                        value={formData.dueDate}
-                        onChange={(value) => setFormData({...formData, dueDate: value})}
-                        placeholder="Enter due date..."
-                        name="dueDate"
-                      />
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                  <button
-                    type="submit"
-                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm"
-                  >
-                    {showEditModal ? 'Update Task' : 'Create Task'}
-                  </button>
-                  <button
-                    type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
-                    onClick={() => {
-                      setShowAddModal(false);
-                      setShowEditModal(false);
-                      setSelectedTask(null);
-                      setSubmitError('');
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+      <div className="space-y-4">
+        <div className="relative">
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" aria-hidden="true" />
+          <input type="search" aria-label="Search tasks" placeholder="Search by task or contact…" className="input-field pl-10"
+            value={searchText} onChange={(event) => setSearchText(event.target.value)} />
         </div>
-      )}
+        <div className="flex flex-wrap justify-between gap-x-6 gap-y-3">
+          <Pills label="Filter by status" options={STATUS_FILTERS} value={status} onChange={setStatus} />
+          <Pills label="Whose tasks" options={OWNER_FILTERS} value={owner} onChange={setOwner} />
+        </div>
+      </div>
 
-      {/* View Task Modal */}
-      {showViewModal && selectedTask && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setShowViewModal(false)}></div>
-            
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Task Details</h3>
-                
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Title</label>
-                    <p className="mt-1 text-sm text-gray-900">{selectedTask.title}</p>
-                  </div>
-                  
-                  {selectedTask.description && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Description</label>
-                      <p className="mt-1 text-sm text-gray-900">{selectedTask.description}</p>
-                    </div>
-                  )}
-                  
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Priority</label>
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getPriorityColor(selectedTask.priority)}`}>
-                        {selectedTask.priority}
-                      </span>
-                    </div>
-                    
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Status</label>
-                      <p className="mt-1 text-sm text-gray-900 capitalize">{selectedTask.status}</p>
-                    </div>
-                  </div>
-                  
-                  {selectedTask.dueDate && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Due Date</label>
-                      <p className="mt-1 text-sm text-gray-900">
-                        {formatDate(selectedTask.dueDate)}
+      {actionError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>}
+
+      {list.error ? <LoadError message={list.error} onRetry={list.reload} /> : list.loading ? <Spinner label="Loading tasks" /> : (
+        <>
+          <div className="card">
+            {list.items.length === 0 ? (
+              <EmptyState icon={ClipboardDocumentListIcon} title={empty.title}>{empty.text}</EmptyState>
+            ) : (
+              <ul className="divide-y divide-gray-200">
+                {list.items.map((task) => (
+                  <li key={task.id} className="py-4 sm:flex sm:items-start sm:justify-between gap-6">
+                    <div className="min-w-0 break-words">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="min-w-0 text-sm font-semibold text-gray-900">{task.title}</h2>
+                        <Badge tone={PRIORITY_TONES[task.priority]}>{PRIORITY_LABELS[task.priority]}</Badge>
+                        {task.status === 'in_progress' && <Badge tone="blue">In progress</Badge>}
+                        {task.status === 'cancelled' && <Badge>Cancelled</Badge>}
+                      </div>
+                      {task.description && <p className="mt-1 text-sm text-gray-700">{task.description}</p>}
+                      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                        <DueDate task={task} />
+                        {task.status === 'completed' && task.completedAt && <span>Completed {formatDate(task.completedAt)}</span>}
+                        {task.assignedUser && <span>Assigned to {task.assignedUser.name}</span>}
+                        {task.contact && <span>Contact: {task.contact.name}</span>}
+                        {task.deal && <span>Deal: {task.deal.title}</span>}
                       </p>
                     </div>
-                  )}
-                  
-                  {selectedTask.contact && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Contact</label>
-                      <p className="mt-1 text-sm text-gray-900">{selectedTask.contact.name}</p>
-                    </div>
-                  )}
-                  
-                  {selectedTask.deal && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Deal</label>
-                      <p className="mt-1 text-sm text-gray-900">{selectedTask.deal.title}</p>
-                    </div>
-                  )}
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Created</label>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {new Date(selectedTask.createdAt).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      })}
-                    </p>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                {selectedTask.status !== 'completed' && (
-                  <button
-                    type="button"
-                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-green-600 text-base font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:ml-3 sm:w-auto sm:text-sm"
-                    onClick={() => {
-                      handleCompleteTask(selectedTask.id);
-                      setShowViewModal(false);
-                    }}
-                  >
-                    Mark Complete
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
-                  onClick={() => setShowViewModal(false)}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+                    {(ui.canEditTasks || ui.canDeleteTasks) && (
+                      <div className="mt-3 sm:mt-0 flex items-center gap-3 flex-none text-sm">
+                        {ui.canEditTasks && (
+                          <>
+                            {isFinished(task) ? (
+                              <button type="button" className="text-blue-600 hover:text-blue-800 font-medium" aria-label={`Reopen ${task.title}`} onClick={() => reopen(task)}>Reopen</button>
+                            ) : (
+                              <button type="button" className="text-green-700 hover:text-green-900 font-medium" aria-label={`Complete ${task.title}`} onClick={() => complete(task)}>Complete</button>
+                            )}
+                            <button type="button" className="text-gray-500 hover:text-gray-700" aria-label={`Edit ${task.title}`} onClick={() => setDialog({ task })}>
+                              <PencilIcon className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                        {ui.canDeleteTasks && (
+                          <button type="button" className="text-gray-500 hover:text-red-700" aria-label={`Delete ${task.title}`} onClick={() => remove(task)}>
+                            <TrashIcon className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
+          <Pagination pagination={list.pagination} onPage={list.setPage} noun={['task', 'tasks']} />
+        </>
       )}
+
+      <TaskFormModal isOpen={dialog !== null} task={dialog?.task || null} userId={userId} canAssign={Boolean(ui.canAssignTasks)}
+        onClose={() => setDialog(null)} onSaved={() => { setDialog(null); list.reload(); }} />
     </div>
   );
 };

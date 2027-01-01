@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { 
+  CheckCircleIcon,
   ClockIcon,
   PhoneIcon,
   EnvelopeIcon,
@@ -16,7 +17,7 @@ const RecentActivities = ({ activities, formatTimeAgo }) => {
       email: EnvelopeIcon,
       meeting: UsersIcon,
       note: ChatBubbleLeftIcon,
-      task: ClockIcon,
+      task_completed: CheckCircleIcon,
     };
     return icons[type] || ChatBubbleLeftIcon;
   }, []);

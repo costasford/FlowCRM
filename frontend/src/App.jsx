@@ -15,6 +15,8 @@ import Maintenance from './pages/Maintenance';
 import Deals from './pages/Deals';
 import Tasks from './pages/Tasks';
 import Activities from './pages/Activities';
+import Team from './pages/Team';
+import Account from './pages/Account';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 
 function App() {
@@ -45,6 +47,8 @@ function App() {
               <Route path="deals" element={<Deals />} />
               <Route path="tasks" element={<Tasks />} />
               <Route path="activities" element={<Activities />} />
+              <Route path="team" element={<Team />} />
+              <Route path="account" element={<Account />} />
             </Route>
             
             {/* 404 fallback - redirect to dashboard */}

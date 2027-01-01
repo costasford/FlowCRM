@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import FormModal from '../common/FormModal';
 import Field from '../common/Field';
-import { leasesAPI, unitsAPI, contactsAPI } from '../../utils/api';
-import { todayISO, CONTACT_TYPE_LABELS } from '../../utils/format';
+import { ContactPicker } from '../common/RecordPickers';
+import { leasesAPI, unitsAPI } from '../../utils/api';
+import { todayISO } from '../../utils/format';
 
 const addYear = (isoDate) => {
   const date = new Date(`${isoDate}T00:00:00`);
@@ -14,12 +15,11 @@ const addYear = (isoDate) => {
 /**
  * Create or edit a lease.
  *  - `lease`: edit this lease (its unit and tenant cannot change).
- *  - `preset`: for a new lease, start with { unitId, tenantContactId, rentAmount }.
+ *  - `preset`: for a new lease, start with { unitId, tenantContactId, tenantName, rentAmount }.
  */
 const LeaseFormModal = ({ isOpen, onClose, onSaved, lease = null, preset = null }) => {
   const [form, setForm] = useState({});
   const [units, setUnits] = useState([]);
-  const [contacts, setContacts] = useState([]);
   const editing = Boolean(lease);
 
   useEffect(() => {
@@ -41,7 +41,6 @@ const LeaseFormModal = ({ isOpen, onClose, onSaved, lease = null, preset = null 
         // A suggested unit that turns out to be occupied cannot be leased again.
         setForm((current) => (current.unitId && !vacant.some((unit) => unit.id === current.unitId) ? { ...current, unitId: '' } : current));
       }).catch(() => setUnits([]));
-      contactsAPI.getAll({ limit: 100 }).then((res) => setContacts(res.contacts || [])).catch(() => setContacts([]));
     }
     // `preset` is read once, when the dialog opens. Callers build it inline, so
     // depending on it would reset the form on every render.
@@ -67,10 +66,6 @@ const LeaseFormModal = ({ isOpen, onClose, onSaved, lease = null, preset = null 
     onSaved();
   };
 
-  // Tenants and prospects first; owners and vendors rarely sign leases.
-  const people = [...contacts].sort((a, b) =>
-    (['prospect', 'tenant'].includes(b.type) - ['prospect', 'tenant'].includes(a.type)) || a.name.localeCompare(b.name));
-
   return (
     <FormModal isOpen={isOpen} onClose={onClose} onSubmit={submit} title={editing ? 'Edit lease' : 'New lease'} submitLabel={editing ? 'Save lease' : 'Create lease'}>
       {editing ? (
@@ -86,13 +81,9 @@ const LeaseFormModal = ({ isOpen, onClose, onSaved, lease = null, preset = null 
               <option key={unit.id} value={unit.id}>{unit.property?.name} · {unit.label}</option>
             ))}
           </Field>
-          <Field label="Tenant" as="select" required value={form.tenantContactId || ''} onChange={set('tenantContactId')}
-            hint="Add the person under Contacts first if they are not listed.">
-            <option value="">Select a contact…</option>
-            {people.map((contact) => (
-              <option key={contact.id} value={contact.id}>{contact.name} ({CONTACT_TYPE_LABELS[contact.type] || contact.type})</option>
-            ))}
-          </Field>
+          <ContactPicker label="Tenant" required value={form.tenantContactId || ''} selectedLabel={preset?.tenantName}
+            onChange={(id) => setForm((current) => ({ ...current, tenantContactId: id }))}
+            hint="Add the person under Contacts first if they are not listed." />
         </div>
       )}
 

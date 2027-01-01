@@ -2,8 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
 import { getPriorityColor } from '../../utils/accessibleColors';
+import { formatDate } from '../../utils/format';
 
-const RecentTasks = ({ tasks, formatDate }) => {
+const RecentTasks = ({ tasks }) => {
   return (
     <div className="card">
       <div className="flex items-center justify-between mb-4">

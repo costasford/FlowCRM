@@ -15,6 +15,12 @@ export const tokenStorage = {
   
   hasToken: () => !!localStorage.getItem('authToken'),
   
+  // Why the sign-in page is showing, for when it was not the person's choice.
+  // Kept until they sign in, because that page can load twice on the way there.
+  setSignedOutReason: (reason) => sessionStorage.setItem('signedOutReason', reason),
+  getSignedOutReason: () => sessionStorage.getItem('signedOutReason') || '',
+  clearSignedOutReason: () => sessionStorage.removeItem('signedOutReason'),
+
   // For compatibility with existing code
   checkAuth: () => !!localStorage.getItem('authToken'),
   

@@ -9,6 +9,7 @@ import {
   ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
 import { getPriorityColor } from '../../utils/accessibleColors';
+import { daysUntil, formatDate } from '../../utils/format';
 
 // How a deal card looks, with no drag behaviour of its own. The board's drag
 // overlay renders this directly: if it rendered the sortable card below, two
@@ -24,17 +25,8 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
     }).format(deal.value);
   }, [deal.value]);
 
-  const formattedDate = useMemo(() => {
-    if (!deal.closeDate) return null;
-    return new Date(deal.closeDate).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-    });
-  }, [deal.closeDate]);
-
-  const isOverdue = useMemo(() => {
-    return deal.closeDate && new Date(deal.closeDate) < new Date() && deal.status === 'open';
-  }, [deal.closeDate, deal.status]);
+  // Due today is not late yet.
+  const isOverdue = Boolean(deal.closeDate) && daysUntil(deal.closeDate) < 0 && deal.status === 'open';
 
   return (
     <div
@@ -67,7 +59,7 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
           <span className="text-sm font-semibold text-green-600">
             {formattedValue}
           </span>
-          {deal.probability && (
+          {deal.probability > 0 && (
             <span className="text-xs text-gray-500 ml-2">
               ({deal.probability}%)
             </span>
@@ -98,8 +90,8 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
           {deal.priority}
         </span>
 
-        {/* Close Date */}
-        <div className="flex items-center text-xs text-gray-500">
+        {/* Expected move-in */}
+        <div className="flex items-center text-xs text-gray-500" title={isOverdue ? 'Expected move-in has passed' : 'Expected move-in'}>
           {isOverdue && (
             <ExclamationCircleIcon className="h-3 w-3 text-red-500 mr-1" />
           )}
@@ -107,7 +99,7 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
             <>
               <CalendarIcon className="h-3 w-3 mr-1" />
               <span className={isOverdue ? 'text-red-500 font-medium' : ''}>
-                {formattedDate}
+                {formatDate(deal.closeDate)}
               </span>
             </>
           )}

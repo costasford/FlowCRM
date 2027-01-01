@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import ThemeToggle from '../../components/common/ThemeToggle';
+import { tokenStorage } from '../../utils/tokenStorage';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [signedOutReason] = useState(tokenStorage.getSignedOutReason);
 
   const { user, login, loading: authLoading } = useAuth();
 
@@ -70,6 +72,9 @@ const Login = () => {
           <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-400">
             Property Management CRM System
           </p>
+          {signedOutReason && !error && (
+            <p role="status" className="mt-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">{signedOutReason}</p>
+          )}
         </div>
 
 

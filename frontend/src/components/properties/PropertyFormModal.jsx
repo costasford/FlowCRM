@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import FormModal from '../common/FormModal';
 import Field from '../common/Field';
-import { propertiesAPI, contactsAPI } from '../../utils/api';
+import { ContactPicker } from '../common/RecordPickers';
+import { propertiesAPI } from '../../utils/api';
 
 const EMPTY = { name: '', type: 'residential', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', ownerContactId: '', notes: '' };
 
 const PropertyFormModal = ({ isOpen, onClose, onSaved, property = null }) => {
   const [form, setForm] = useState(EMPTY);
-  const [owners, setOwners] = useState([]);
 
   useEffect(() => {
     if (!isOpen) return;
     setForm(property
       ? Object.fromEntries(Object.keys(EMPTY).map((key) => [key, property[key] ?? '']))
       : EMPTY);
-    contactsAPI.getAll({ type: 'owner', limit: 100 }).then((res) => setOwners(res.contacts || [])).catch(() => setOwners([]));
   }, [isOpen, property]);
 
   const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -41,13 +40,9 @@ const PropertyFormModal = ({ isOpen, onClose, onSaved, property = null }) => {
         <Field label="State" value={form.state} onChange={set('state')} maxLength={100} autoComplete="off" />
         <Field label="ZIP code" value={form.postalCode} onChange={set('postalCode')} maxLength={20} autoComplete="off" />
       </div>
-      <Field label="Owner" as="select" value={form.ownerContactId} onChange={set('ownerContactId')}
-        hint="Contacts of type Owner. Add one under Contacts if the owner is not listed.">
-        <option value="">No owner on record</option>
-        {owners.map((owner) => (
-          <option key={owner.id} value={owner.id}>{owner.name}{owner.companyName ? ` (${owner.companyName})` : ''}</option>
-        ))}
-      </Field>
+      <ContactPicker label="Owner" type="owner" value={form.ownerContactId} selectedLabel={property?.owner?.name}
+        onChange={(id) => setForm((current) => ({ ...current, ownerContactId: id }))}
+        hint="Contacts of type Owner. Add one under Contacts if the owner is not listed." />
       <Field label="Notes" as="textarea" rows={3} value={form.notes} onChange={set('notes')} />
     </FormModal>
   );

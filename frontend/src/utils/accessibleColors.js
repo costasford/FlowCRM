@@ -70,7 +70,7 @@ export const getActivityColorLight = (type) => {
     email: 'bg-green-50 text-green-900 border-green-200',
     meeting: 'bg-purple-50 text-purple-900 border-purple-200',
     note: 'bg-gray-50 text-gray-900 border-gray-200',
-    task: 'bg-orange-50 text-orange-900 border-orange-200',
+    task_completed: 'bg-orange-50 text-orange-900 border-orange-200',
     appointment: 'bg-yellow-50 text-yellow-900 border-yellow-200',
   };
   return colors[type] || colors.note;

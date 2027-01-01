@@ -7,33 +7,49 @@ const mockAPI = {
   delete: jest.fn(),
 };
 
+export const authAPI = {
+  login: jest.fn(() => Promise.resolve({ token: 'token', user: {} })),
+  register: jest.fn(() => Promise.resolve({ token: 'token', user: {} })),
+  getCurrentUser: jest.fn(() => Promise.resolve({ user: {} })),
+};
+
+export const usersAPI = {
+  getAll: jest.fn(() => Promise.resolve({ users: [] })),
+  create: jest.fn(() => Promise.resolve({ user: {} })),
+  update: jest.fn(() => Promise.resolve({ user: {} })),
+  activate: jest.fn(() => Promise.resolve({ user: {} })),
+  deactivate: jest.fn(() => Promise.resolve({ user: {} })),
+};
+
 export const tasksAPI = {
-  getAll: jest.fn(() => Promise.resolve({ data: [] })),
-  create: jest.fn(() => Promise.resolve({ data: {} })),
-  update: jest.fn(() => Promise.resolve({ data: {} })),
+  getAll: jest.fn(() => Promise.resolve({ tasks: [] })),
+  create: jest.fn(() => Promise.resolve({ task: {} })),
+  update: jest.fn(() => Promise.resolve({ task: {} })),
+  complete: jest.fn(() => Promise.resolve({ task: {} })),
   delete: jest.fn(() => Promise.resolve()),
   getDashboard: jest.fn(() => Promise.resolve({ stats: {}, recentTasks: [] })),
 };
 
 export const dealsAPI = {
-  getAll: jest.fn(() => Promise.resolve({ data: [] })),
-  create: jest.fn(() => Promise.resolve({ data: {} })),
-  update: jest.fn(() => Promise.resolve({ data: {} })),
+  getAll: jest.fn(() => Promise.resolve({ deals: [] })),
+  create: jest.fn(() => Promise.resolve({ deal: {} })),
+  update: jest.fn(() => Promise.resolve({ deal: {} })),
+  updateStage: jest.fn(() => Promise.resolve({ deal: {} })),
   delete: jest.fn(() => Promise.resolve()),
   getPipeline: jest.fn(() => Promise.resolve({ stats: {}, pipeline: [] })),
 };
 
 export const contactsAPI = {
-  getAll: jest.fn(() => Promise.resolve({ data: [] })),
-  create: jest.fn(() => Promise.resolve({ data: {} })),
-  update: jest.fn(() => Promise.resolve({ data: {} })),
+  getAll: jest.fn(() => Promise.resolve({ contacts: [] })),
+  create: jest.fn(() => Promise.resolve({ contact: {} })),
+  update: jest.fn(() => Promise.resolve({ contact: {} })),
   delete: jest.fn(() => Promise.resolve()),
 };
 
 export const activitiesAPI = {
-  getAll: jest.fn(() => Promise.resolve({ data: [] })),
-  create: jest.fn(() => Promise.resolve({ data: {} })),
-  update: jest.fn(() => Promise.resolve({ data: {} })),
+  getAll: jest.fn(() => Promise.resolve({ activities: [] })),
+  create: jest.fn(() => Promise.resolve({ activity: {} })),
+  update: jest.fn(() => Promise.resolve({ activity: {} })),
   delete: jest.fn(() => Promise.resolve()),
   getTimeline: jest.fn(() => Promise.resolve({ timeline: {}, stats: {} })),
 };

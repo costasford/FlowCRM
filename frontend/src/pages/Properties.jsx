@@ -1,45 +1,25 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PlusIcon, MagnifyingGlassIcon, BuildingOfficeIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 import { propertiesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
-import { formatAddress, formatMoney, errorMessage, PROPERTY_TYPE_LABELS } from '../utils/format';
+import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { formatAddress, formatMoney, PROPERTY_TYPE_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { PROPERTY_TONES } from '../utils/tones';
 import { Spinner, LoadError, EmptyState, OccupancyBar } from '../components/common/Loading';
+import Pagination from '../components/common/Pagination';
 import PropertyFormModal from '../components/properties/PropertyFormModal';
 
 const Properties = () => {
   const { ui } = usePermissions();
-  const [properties, setProperties] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [showForm, setShowForm] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoadError('');
-    try {
-      const params = { limit: 100 };
-      if (search.trim()) params.search = search.trim();
-      if (type) params.type = type;
-      const response = await propertiesAPI.getAll(params);
-      setProperties(response.properties || []);
-    } catch (error) {
-      setLoadError(errorMessage(error, 'The properties could not be loaded.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [search, type]);
-
-  // Wait for a pause in typing before searching.
-  useEffect(() => {
-    const timer = setTimeout(load, search ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [load, search]);
-
-  const filtered = Boolean(search.trim() || type);
+  const term = useDebounced(search);
+  const list = usePagedList(propertiesAPI.getAll, { search: term, type }, { key: 'properties', limit: 24 });
+  const filtered = Boolean(term.trim() || type);
 
   return (
     <div className="space-y-6">
@@ -72,56 +52,59 @@ const Properties = () => {
         </select>
       </div>
 
-      {loading ? <Spinner label="Loading properties" /> : loadError ? <LoadError message={loadError} onRetry={load} /> : properties.length === 0 ? (
+      {list.loading ? <Spinner label="Loading properties" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> : list.items.length === 0 ? (
         <div className="card">
           <EmptyState icon={BuildingOfficeIcon} title={filtered ? 'No properties match' : 'No properties yet'}>
             {filtered ? 'Try a different search or type.' : ui.canManageProperties ? 'Add your first property to start tracking units and leases.' : 'A manager can add the first property.'}
           </EmptyState>
         </div>
       ) : (
-        <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {properties.map((property) => (
-            <li key={property.id}>
-              <Link to={`/properties/${property.id}`} className="card block h-full hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-lg font-semibold text-gray-900">{property.name}</h2>
-                  <Badge tone={PROPERTY_TONES[property.type]}>{PROPERTY_TYPE_LABELS[property.type]}</Badge>
-                </div>
-                <p className="mt-1 text-sm text-gray-600 min-h-[1.25rem]">{formatAddress(property)}</p>
-
-                <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
-                  <div>
-                    <dt className="text-gray-500">Units</dt>
-                    <dd className="font-semibold text-gray-900">{property.stats.unitCount}</dd>
+        <>
+          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {list.items.map((property) => (
+              <li key={property.id}>
+                <Link to={`/properties/${property.id}`} className="card block h-full hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-semibold text-gray-900">{property.name}</h2>
+                    <Badge tone={PROPERTY_TONES[property.type]}>{PROPERTY_TYPE_LABELS[property.type]}</Badge>
                   </div>
-                  <div>
-                    <dt className="text-gray-500">Vacant</dt>
-                    <dd className="font-semibold text-gray-900">{property.stats.vacantCount}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-gray-500">Rent / month</dt>
-                    <dd className="font-semibold text-gray-900">{formatMoney(property.stats.monthlyRent)}</dd>
-                  </div>
-                </dl>
+                  <p className="mt-1 text-sm text-gray-600 min-h-[1.25rem]">{formatAddress(property)}</p>
 
-                <div className="mt-4">
-                  <p className="text-xs text-gray-500 mb-1">Occupancy</p>
-                  <OccupancyBar rate={property.stats.occupancyRate} />
-                </div>
+                  <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+                    <div>
+                      <dt className="text-gray-500">Units</dt>
+                      <dd className="font-semibold text-gray-900">{property.stats.unitCount}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-500">Vacant</dt>
+                      <dd className="font-semibold text-gray-900">{property.stats.vacantCount}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-gray-500">Rent / month</dt>
+                      <dd className="font-semibold text-gray-900">{formatMoney(property.stats.monthlyRent)}</dd>
+                    </div>
+                  </dl>
 
-                {property.stats.openMaintenanceCount > 0 && (
-                  <p className="mt-4 flex items-center text-sm text-orange-700">
-                    <WrenchScrewdriverIcon className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                    {property.stats.openMaintenanceCount} open maintenance request{property.stats.openMaintenanceCount === 1 ? '' : 's'}
-                  </p>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <div className="mt-4">
+                    <p className="text-xs text-gray-500 mb-1">Occupancy</p>
+                    <OccupancyBar rate={property.stats.occupancyRate} />
+                  </div>
+
+                  {property.stats.openMaintenanceCount > 0 && (
+                    <p className="mt-4 flex items-center text-sm text-orange-700">
+                      <WrenchScrewdriverIcon className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                      {property.stats.openMaintenanceCount} open maintenance request{property.stats.openMaintenanceCount === 1 ? '' : 's'}
+                    </p>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Pagination pagination={list.pagination} onPage={list.setPage} noun={['property', 'properties']} />
+        </>
       )}
 
-      <PropertyFormModal isOpen={showForm} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); load(); }} />
+      <PropertyFormModal isOpen={showForm} onClose={() => setShowForm(false)} onSaved={() => { setShowForm(false); list.reload(); }} />
     </div>
   );
 };

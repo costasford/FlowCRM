@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { CurrencyDollarIcon } from '@heroicons/react/24/outline';
+import { DEAL_STAGE_LABELS, formatMoney } from '../../utils/format';
 
-const RecentDeals = ({ deals, formatCurrency }) => {
+const RecentDeals = ({ deals }) => {
   return (
     <div className="card">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-medium text-gray-900">Recent Deals</h2>
+        <h2 className="text-lg font-medium text-gray-900">Recent deals</h2>
         <Link
           to="/deals"
           className="text-sm text-blue-600 hover:text-blue-900"
@@ -30,9 +31,9 @@ const RecentDeals = ({ deals, formatCurrency }) => {
               </div>
               <div className="text-right">
                 <p className="text-sm font-medium text-gray-900">
-                  {formatCurrency(deal.value)}
+                  {formatMoney(deal.value)}
                 </p>
-                <p className="text-xs text-gray-500 capitalize">{deal.stage}</p>
+                <p className="text-xs text-gray-500">{DEAL_STAGE_LABELS[deal.stage]}</p>
               </div>
             </div>
           ))}
