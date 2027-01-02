@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { UsersIcon } from '@heroicons/react/24/outline';
+import RecordLink from '../common/RecordLink';
 
 const RecentContacts = ({ contacts }) => {
   return (
@@ -33,7 +34,7 @@ const RecentContacts = ({ contacts }) => {
                   </div>
                 </div>
                 <div className="ml-3 flex-1">
-                  <p className="text-sm font-medium text-gray-900">{contact.name}</p>
+                  <p className="text-sm font-medium text-gray-900"><RecordLink to="contacts" record={contact} /></p>
                   <p className="text-xs text-gray-500">{contact.email}</p>
                 </div>
               </div>

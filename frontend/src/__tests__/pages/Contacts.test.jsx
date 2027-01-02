@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import Contacts from '../../pages/Contacts';
 import * as api from '../../utils/api';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -23,7 +24,7 @@ describe('Contacts page', () => {
   });
 
   test('loads the list once', async () => {
-    render(<Contacts />);
+    render(<Contacts />, { wrapper: MemoryRouter });
     expect(await screen.findByText('grace@example.com · 555-0100')).toBeInTheDocument();
     expect(screen.getByText('Pipes LLC · 555-0111')).toBeInTheDocument();
     expect(screen.getByText('2 contacts')).toBeInTheDocument();
@@ -33,7 +34,7 @@ describe('Contacts page', () => {
   });
 
   test('a type and a search are combined, and no match says so', async () => {
-    render(<Contacts />);
+    render(<Contacts />, { wrapper: MemoryRouter });
     await screen.findByText('Grace Kim');
     api.contactsAPI.getAll.mockResolvedValue(page([]));
     fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value: 'vendor' } });
@@ -45,14 +46,14 @@ describe('Contacts page', () => {
 
   test('a failed load says why and can be retried', async () => {
     api.contactsAPI.getAll.mockRejectedValueOnce({ response: { data: { error: 'Server is restarting' } } });
-    render(<Contacts />);
+    render(<Contacts />, { wrapper: MemoryRouter });
     expect(await screen.findByRole('alert')).toHaveTextContent('Server is restarting');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Grace Kim')).toBeInTheDocument();
   });
 
   test('someone with only a phone number can be added', async () => {
-    render(<Contacts />);
+    render(<Contacts />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Add contact' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByLabelText('Email')).not.toBeRequired();
@@ -61,13 +62,13 @@ describe('Contacts page', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Add contact' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(api.contactsAPI.create).toHaveBeenCalledWith({ name: 'Walt Walker', email: '', phone: '555-0199', type: 'prospect', companyName: '' });
+    expect(api.contactsAPI.create).toHaveBeenCalledWith({ name: 'Walt Walker', email: '', phone: '555-0199', type: 'prospect', companyName: '', position: '', notes: '' });
     expect(api.contactsAPI.getAll).toHaveBeenCalledTimes(2);
   });
 
   test('a rejected save keeps the form open with the reason', async () => {
     api.contactsAPI.update.mockRejectedValueOnce({ response: { data: { error: 'Validation failed', details: [{ msg: 'Please provide a valid email' }] } } });
-    render(<Contacts />);
+    render(<Contacts />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Pat Pipes' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByLabelText('Company')).toHaveValue('Pipes LLC');
@@ -77,29 +78,17 @@ describe('Contacts page', () => {
     expect(dialog.getByLabelText(/Name/)).toHaveValue('Pat Pipes');
   });
 
-  test('the details lead on to editing', async () => {
-    render(<Contacts />);
-    fireEvent.click(await screen.findByRole('button', { name: 'View Grace Kim' }));
-    const details = within(screen.getByRole('dialog'));
-    expect(details.getByText('grace@example.com')).toBeInTheDocument();
-    fireEvent.click(details.getByRole('button', { name: 'Edit' }));
-
-    expect(screen.getByRole('heading', { name: 'Edit contact' })).toBeInTheDocument();
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByLabelText(/^Name/)).toHaveValue('Grace Kim');
+  test('each name leads to the page about them', async () => {
+    render(<Contacts />, { wrapper: MemoryRouter });
+    expect(await screen.findByRole('link', { name: 'Grace Kim' })).toHaveAttribute('href', '/contacts/c1');
   });
 
-  test.each(['the list', 'the details'])('a refused delete from %s shows the reason on the page', async (from) => {
+  test('a refused delete shows the reason on the page', async () => {
     const reason = 'Grace Kim still has 1 active lease. End the lease or change the owner first.';
     api.contactsAPI.delete.mockRejectedValueOnce({ response: { status: 409, data: { error: reason } } });
-    render(<Contacts />);
+    render(<Contacts />, { wrapper: MemoryRouter });
     await screen.findByText('Grace Kim');
-    if (from === 'the details') {
-      fireEvent.click(screen.getByRole('button', { name: 'View Grace Kim' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    } else {
-      fireEvent.click(screen.getByRole('button', { name: 'Delete Grace Kim' }));
-    }
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Grace Kim' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(reason);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -109,9 +98,8 @@ describe('Contacts page', () => {
 
   test('only people who may delete contacts are offered it', async () => {
     usePermissions.mockReturnValue(permissions(false));
-    render(<Contacts />);
-    fireEvent.click(await screen.findByRole('button', { name: 'View Grace Kim' }));
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    render(<Contacts />, { wrapper: MemoryRouter });
+    expect(await screen.findByRole('button', { name: 'Edit Grace Kim' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
   });
 });

@@ -1,12 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeftIcon, PlusIcon, PencilIcon, TrashIcon, HomeModernIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, PencilIcon, TrashIcon, HomeModernIcon } from '@heroicons/react/24/outline';
 import { propertiesAPI, unitsAPI, leasesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
+import { useRecord } from '../hooks/useRecord';
 import { formatAddress, formatDate, formatMoney, daysUntil, errorMessage, PROPERTY_TYPE_LABELS, PRIORITY_LABELS, MAINTENANCE_STATUS_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { PROPERTY_TONES, PRIORITY_TONES, MAINTENANCE_TONES } from '../utils/tones';
-import { Spinner, LoadError, EmptyState, OccupancyBar } from '../components/common/Loading';
+import { EmptyState, OccupancyBar } from '../components/common/Loading';
+import RecordLink from '../components/common/RecordLink';
+import { ActionError, BackLink, RecordFallback } from '../components/common/RecordPage';
 import PropertyFormModal from '../components/properties/PropertyFormModal';
 import UnitFormModal from '../components/properties/UnitFormModal';
 import LeaseFormModal from '../components/leases/LeaseFormModal';
@@ -28,34 +31,15 @@ const LeaseEnd = ({ endDate }) => {
   return <span className="text-gray-500">Ends {formatDate(endDate)}</span>;
 };
 
-// The buttons can be a screen or more below the message, so bring it into view.
-const scrollToMessage = (node) => node?.scrollIntoView?.({ block: 'center' });
-
 const PropertyDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { ui } = usePermissions();
-  const [property, setProperty] = useState(null);
-  const [loadError, setLoadError] = useState('');
-  const [missing, setMissing] = useState(false);
+  const loaded = useRecord(propertiesAPI.getById, id, { key: 'property' });
+  const { record: property, reload: load } = loaded;
   const [actionError, setActionError] = useState('');
   // Which dialog is open: { kind: 'property' | 'unit' | 'lease', unit?, lease? }
   const [dialog, setDialog] = useState(null);
-
-  const load = useCallback(async () => {
-    setLoadError('');
-    setMissing(false);
-    try {
-      setProperty((await propertiesAPI.getById(id)).property);
-    } catch (error) {
-      // 404: no such property. 400: the id in the address is not an id at all.
-      const gone = [400, 404].includes(error.response?.status);
-      setMissing(gone);
-      setLoadError(gone ? 'This property does not exist or was removed.' : errorMessage(error, 'The property could not be loaded.'));
-    }
-  }, [id]);
-
-  useEffect(() => { load(); }, [load]);
 
   const saved = () => {
     setDialog(null);
@@ -92,24 +76,15 @@ const PropertyDetail = () => {
     navigate('/properties');
   });
 
-  if (loadError) {
-    return (
-      <div className="space-y-4">
-        <Link to="/properties" className="inline-flex items-center text-sm text-blue-600 hover:text-blue-800"><ArrowLeftIcon className="h-4 w-4 mr-1" aria-hidden="true" />All properties</Link>
-        <LoadError message={loadError} onRetry={missing ? undefined : load} />
-      </div>
-    );
-  }
-  if (!property) return <Spinner label="Loading property" />;
+  const back = <BackLink to="/properties">All properties</BackLink>;
+  if (loaded.error || !property) return <RecordFallback loaded={loaded} label="Loading property" back={back} />;
 
   const { stats, units } = property;
   const residential = property.type !== 'commercial';
 
   return (
     <div className="space-y-6">
-      <Link to="/properties" className="inline-flex items-center text-sm text-blue-600 hover:text-blue-800">
-        <ArrowLeftIcon className="h-4 w-4 mr-1" aria-hidden="true" />All properties
-      </Link>
+      {back}
 
       <div className="sm:flex sm:items-start sm:justify-between gap-4">
         <div>
@@ -120,7 +95,7 @@ const PropertyDetail = () => {
           <p className="mt-1 text-sm text-gray-600">{formatAddress(property) || 'No address on record'}</p>
           {property.owner && (
             <p className="mt-1 text-sm text-gray-600">
-              Owner: <span className="text-gray-900">{property.owner.name}</span>
+              Owner: <RecordLink to="contacts" record={property.owner} />
               {property.owner.companyName ? ` · ${property.owner.companyName}` : ''}
               {property.owner.phone ? ` · ${property.owner.phone}` : ''}
             </p>
@@ -142,9 +117,7 @@ const PropertyDetail = () => {
         )}
       </div>
 
-      {actionError && (
-        <div role="alert" ref={scrollToMessage} className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>
-      )}
+      <ActionError>{actionError}</ActionError>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
         <Stat label="Units" value={stats.unitCount} />
@@ -200,7 +173,7 @@ const PropertyDetail = () => {
                       <td className="py-3 pr-4">
                         {lease ? (
                           <>
-                            <div className="text-gray-900">{lease.tenant?.name}</div>
+                            <div><RecordLink to="contacts" record={lease.tenant} /></div>
                             <div className="text-xs"><LeaseEnd endDate={lease.endDate} /></div>
                           </>
                         ) : <Badge tone="yellow">Vacant</Badge>}

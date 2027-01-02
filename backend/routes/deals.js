@@ -1,6 +1,6 @@
 const express = require('express');
-const { body, query, validationResult } = require('express-validator');
-const { Deal, Contact, Property, Unit } = require('../models');
+const { body, param, query, validationResult } = require('express-validator');
+const { Deal, Contact, Property, Unit, Task, Activity, sequelize } = require('../models');
 
 // The leasing pipeline, in order. 'leased' and 'lost' are the two ends.
 const STAGES = ['inquiry', 'showing', 'application', 'approval', 'leased', 'lost'];
@@ -13,7 +13,7 @@ const WHERE = [
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { pick } = require('../middleware/cleanBody');
 const { Op } = require('sequelize');
-const { contains } = require('../middleware/handle');
+const { contains, handle, HttpError } = require('../middleware/handle');
 const router = express.Router();
 
 // The only columns a request may set.
@@ -215,36 +215,11 @@ router.get('/pipeline', async (req, res) => {
 });
 
 // GET /api/deals/:id - Get single deal
-router.get('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const deal = await Deal.findByPk(id, {
-      include: [
-        {
-          model: Contact,
-          as: 'contact'
-        },
-        ...WHERE
-      ]
-    });
-
-    if (!deal) {
-      return res.status(404).json({
-        error: 'Deal not found'
-      });
-    }
-
-    res.json({ deal });
-
-  } catch (error) {
-    console.error('Get deal error:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve deal',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
+router.get('/:id', [param('id').isUUID()], handle('retrieve deal', async (req, res) => {
+  const deal = await Deal.findByPk(req.params.id, { include: [{ model: Contact, as: 'contact' }, ...WHERE] });
+  if (!deal) throw new HttpError(404, 'Deal not found');
+  res.json({ deal });
+}));
 
 // POST /api/deals - Create new deal
 router.post('/', requirePermission('deals.create'), dealValidation, async (req, res) => {
@@ -285,7 +260,7 @@ router.post('/', requirePermission('deals.create'), dealValidation, async (req, 
 });
 
 // PUT /api/deals/:id - Update deal
-router.put('/:id', requirePermission('deals.edit'), dealValidation, async (req, res) => {
+router.put('/:id', requirePermission('deals.edit'), [param('id').isUUID()], dealValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -333,6 +308,7 @@ router.put('/:id', requirePermission('deals.edit'), dealValidation, async (req, 
 
 // PUT /api/deals/:id/stage - Update deal stage (for Kanban drag & drop)
 router.put('/:id/stage', requirePermission('deals.edit'), [
+  param('id').isUUID(),
   body('stage')
     .isIn(STAGES)
     .withMessage('Invalid stage')
@@ -382,31 +358,22 @@ router.put('/:id/stage', requirePermission('deals.edit'), [
   }
 });
 
-// DELETE /api/deals/:id - Delete deal
-router.delete('/:id', requirePermission('deals.delete'), async (req, res) => {
-  try {
-    const { id } = req.params;
-    const deal = await Deal.findByPk(id);
+// DELETE /api/deals/:id - its tasks and activities stay, no longer tied to a
+// deal. The database would delete them too, and with them the record of calls
+// and meetings that also belongs to the contact.
+router.delete('/:id', requirePermission('deals.delete'), [param('id').isUUID()], handle('delete deal', async (req, res) => {
+  const deal = await Deal.findByPk(req.params.id);
+  if (!deal) throw new HttpError(404, 'Deal not found');
 
-    if (!deal) {
-      return res.status(404).json({
-        error: 'Deal not found'
-      });
+  await sequelize.transaction(async (transaction) => {
+    // Holding the deal stops a task or activity from being added to it midway.
+    await deal.reload({ transaction, lock: true });
+    for (const model of [Task, Activity]) {
+      await model.update({ dealId: null }, { where: { dealId: deal.id }, transaction });
     }
-
-    await deal.destroy();
-
-    res.json({
-      message: 'Deal deleted successfully'
-    });
-
-  } catch (error) {
-    console.error('Delete deal error:', error);
-    res.status(500).json({
-      error: 'Failed to delete deal',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
+    await deal.destroy({ transaction });
+  });
+  res.json({ message: 'Deal deleted successfully' });
+}));
 
 module.exports = router;

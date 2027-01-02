@@ -147,6 +147,12 @@ const Layout = () => {
   const { user } = useAuth();
   const sidebarRef = useRef(null);
   const openButtonRef = useRef(null);
+  const mainRef = useRef(null);
+  const { pathname } = useLocation();
+
+  // The page area scrolls, not the window, and stays in place between pages. A
+  // record opened from far down a list would otherwise start halfway down.
+  useEffect(() => { mainRef.current.scrollTop = 0; }, [pathname]);
 
   // While the mobile menu is open, focus stays inside it; Escape closes it, and
   // closing it returns focus to the button that opened it. It also closes when the
@@ -268,7 +274,7 @@ const Layout = () => {
         </div>
 
         {/* Page content */}
-        <main className="flex-1 relative overflow-y-auto focus:outline-none" role="main" aria-label="Main content">
+        <main ref={mainRef} className="flex-1 relative overflow-y-auto focus:outline-none" role="main" aria-label="Main content">
           <div className="py-6">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <Outlet />

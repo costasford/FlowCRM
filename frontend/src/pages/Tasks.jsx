@@ -1,83 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { PlusIcon, MagnifyingGlassIcon, ClipboardDocumentListIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { tasksAPI, usersAPI } from '../utils/api';
+import React, { useState } from 'react';
+import { PlusIcon, MagnifyingGlassIcon, ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
+import { tasksAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
-import { formatDate, daysUntil, errorMessage, PRIORITY_LABELS } from '../utils/format';
-import { PRIORITY_TONES } from '../utils/tones';
-import Badge from '../components/common/Badge';
 import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
-import FormModal from '../components/common/FormModal';
-import Field from '../components/common/Field';
 import Pagination from '../components/common/Pagination';
-import { ContactPicker } from '../components/common/RecordPickers';
-
-const STATUS_LABELS = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
-const isFinished = (task) => task.status === 'completed' || task.status === 'cancelled';
-
-const EMPTY = { title: '', description: '', priority: 'medium', status: 'pending', dueDate: '', contactId: '' };
-
-const TaskFormModal = ({ isOpen, onClose, onSaved, task = null, userId, canAssign }) => {
-  const [form, setForm] = useState({ ...EMPTY, assignedUserId: '' });
-  const [users, setUsers] = useState([]);
-  const [usersFailed, setUsersFailed] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setForm(task
-      ? Object.fromEntries([...Object.keys(EMPTY), 'assignedUserId'].map((key) => [key, task[key] ?? '']))
-      : { ...EMPTY, assignedUserId: userId });
-  }, [isOpen, task, userId]);
-
-  // Only managers and admins may read the user list.
-  useEffect(() => {
-    if (!isOpen || !canAssign) return;
-    setUsersFailed(false);
-    usersAPI.getAll({ isActive: true, limit: 100 })
-      .then((res) => setUsers(res.users || []))
-      .catch(() => { setUsers([]); setUsersFailed(true); });
-  }, [isOpen, canAssign]);
-
-  const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
-
-  const submit = async () => {
-    // The deal link is not on this form. Leaving it out of the request keeps it.
-    const { assignedUserId, ...data } = form;
-    if (canAssign) data.assignedUserId = assignedUserId;
-    if (task) await tasksAPI.update(task.id, data);
-    else await tasksAPI.create(data);
-    onSaved();
-  };
-
-  // The current assignee may be missing from the list, e.g. after being
-  // deactivated. Without their own option the select would show someone else.
-  const assignee = task ? { id: task.assignedUserId, name: task.assignedUser?.name || 'Current assignee' } : { id: userId, name: 'Me' };
-  const people = users.some((user) => user.id === assignee.id) ? users : [assignee, ...users];
-
-  return (
-    <FormModal isOpen={isOpen} onClose={onClose} onSubmit={submit} title={task ? 'Edit task' : 'New task'} submitLabel={task ? 'Save task' : 'Create task'}>
-      <Field label="Title" required value={form.title} onChange={set('title')} maxLength={255} placeholder="e.g. Call about the lease renewal" />
-      <Field label="Description" as="textarea" rows={3} value={form.description} onChange={set('description')} maxLength={2000} />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="Priority" as="select" value={form.priority} onChange={set('priority')}>
-          {Object.entries(PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Field>
-        <Field label="Status" as="select" value={form.status} onChange={set('status')}>
-          {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Field>
-        <Field label="Due date" type="date" value={form.dueDate} onChange={set('dueDate')} />
-        {canAssign && (
-          <Field label="Assigned to" as="select" value={form.assignedUserId} onChange={set('assignedUserId')}
-            hint={usersFailed ? 'The list of people could not be loaded.' : undefined}>
-            {people.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
-          </Field>
-        )}
-      </div>
-      <ContactPicker label="Contact" value={form.contactId} selectedLabel={task?.contact?.name}
-        onChange={(id) => setForm((current) => ({ ...current, contactId: id }))} />
-    </FormModal>
-  );
-};
+import TaskFormModal from '../components/tasks/TaskFormModal';
+import TaskItems from '../components/tasks/TaskItems';
 
 const STATUS_FILTERS = [
   { id: 'active', label: 'To do' },
@@ -99,14 +28,6 @@ const Pills = ({ label, options, value, onChange }) => (
     ))}
   </div>
 );
-
-const DueDate = ({ task }) => {
-  if (!task.dueDate) return null;
-  const days = isFinished(task) ? null : daysUntil(task.dueDate);
-  if (days !== null && days < 0) return <span className="font-medium text-red-700">Due {formatDate(task.dueDate)} (overdue)</span>;
-  if (days === 0) return <span className="font-medium text-orange-700">Due today</span>;
-  return <span>Due {formatDate(task.dueDate)}</span>;
-};
 
 const emptyMessage = ({ searching, status, mine }) => {
   if (searching) return { title: 'No tasks match', text: status ? 'Try a different search, or look under All.' : 'Try a different search.' };
@@ -132,23 +53,6 @@ const Tasks = () => {
   const search = useDebounced(searchText);
   const mine = owner === 'mine';
   const list = usePagedList(tasksAPI.getAll, { search, status, assignedUserId: mine ? userId : '' }, { key: 'tasks' });
-
-  const change = async (action) => {
-    setActionError('');
-    try {
-      await action();
-      await list.reload();
-    } catch (error) {
-      setActionError(errorMessage(error));
-    }
-  };
-
-  const complete = (task) => change(() => tasksAPI.complete(task.id));
-  // Fields left out of an update keep their value; the title is always required.
-  const reopen = (task) => change(() => tasksAPI.update(task.id, { title: task.title, status: 'pending' }));
-  const remove = (task) => {
-    if (window.confirm(`Delete "${task.title}"?`)) change(() => tasksAPI.delete(task.id));
-  };
 
   const empty = emptyMessage({ searching: Boolean(search.trim()), status, mine });
 
@@ -188,56 +92,14 @@ const Tasks = () => {
             {list.items.length === 0 ? (
               <EmptyState icon={ClipboardDocumentListIcon} title={empty.title}>{empty.text}</EmptyState>
             ) : (
-              <ul className="divide-y divide-gray-200">
-                {list.items.map((task) => (
-                  <li key={task.id} className="py-4 sm:flex sm:items-start sm:justify-between gap-6">
-                    <div className="min-w-0 break-words">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="min-w-0 text-sm font-semibold text-gray-900">{task.title}</h2>
-                        <Badge tone={PRIORITY_TONES[task.priority]}>{PRIORITY_LABELS[task.priority]}</Badge>
-                        {task.status === 'in_progress' && <Badge tone="blue">In progress</Badge>}
-                        {task.status === 'cancelled' && <Badge>Cancelled</Badge>}
-                      </div>
-                      {task.description && <p className="mt-1 text-sm text-gray-700">{task.description}</p>}
-                      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                        <DueDate task={task} />
-                        {task.status === 'completed' && task.completedAt && <span>Completed {formatDate(task.completedAt)}</span>}
-                        {task.assignedUser && <span>Assigned to {task.assignedUser.name}</span>}
-                        {task.contact && <span>Contact: {task.contact.name}</span>}
-                        {task.deal && <span>Deal: {task.deal.title}</span>}
-                      </p>
-                    </div>
-                    {(ui.canEditTasks || ui.canDeleteTasks) && (
-                      <div className="mt-3 sm:mt-0 flex items-center gap-3 flex-none text-sm">
-                        {ui.canEditTasks && (
-                          <>
-                            {isFinished(task) ? (
-                              <button type="button" className="text-blue-600 hover:text-blue-800 font-medium" aria-label={`Reopen ${task.title}`} onClick={() => reopen(task)}>Reopen</button>
-                            ) : (
-                              <button type="button" className="text-green-700 hover:text-green-900 font-medium" aria-label={`Complete ${task.title}`} onClick={() => complete(task)}>Complete</button>
-                            )}
-                            <button type="button" className="text-gray-500 hover:text-gray-700" aria-label={`Edit ${task.title}`} onClick={() => setDialog({ task })}>
-                              <PencilIcon className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-                        {ui.canDeleteTasks && (
-                          <button type="button" className="text-gray-500 hover:text-red-700" aria-label={`Delete ${task.title}`} onClick={() => remove(task)}>
-                            <TrashIcon className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <TaskItems tasks={list.items} onEdit={(task) => setDialog({ task })} onChanged={list.reload} onError={setActionError} />
             )}
           </div>
           <Pagination pagination={list.pagination} onPage={list.setPage} noun={['task', 'tasks']} />
         </>
       )}
 
-      <TaskFormModal isOpen={dialog !== null} task={dialog?.task || null} userId={userId} canAssign={Boolean(ui.canAssignTasks)}
+      <TaskFormModal isOpen={dialog !== null} task={dialog?.task || null}
         onClose={() => setDialog(null)} onSaved={() => { setDialog(null); list.reload(); }} />
     </div>
   );

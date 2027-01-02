@@ -7,11 +7,13 @@ import Layout from './components/layout/Layout';
 import Login from './pages/auth/Login';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
+import ContactDetail from './pages/ContactDetail';
 import Properties from './pages/Properties';
 import PropertyDetail from './pages/PropertyDetail';
 import Leases from './pages/Leases';
 import Maintenance from './pages/Maintenance';
 import Deals from './pages/Deals';
+import DealDetail from './pages/DealDetail';
 import Tasks from './pages/Tasks';
 import Activities from './pages/Activities';
 import Team from './pages/Team';
@@ -36,6 +38,7 @@ function App() {
             }>
               <Route index element={<Dashboard />} />
               <Route path="contacts" element={<Contacts />} />
+              <Route path="contacts/:id" element={<ContactDetail />} />
               <Route path="properties" element={<Properties />} />
               <Route path="properties/:id" element={<PropertyDetail />} />
               <Route path="leases" element={<Leases />} />
@@ -43,6 +46,7 @@ function App() {
               {/* The old address of the properties page. */}
               <Route path="companies" element={<Navigate to="/properties" replace />} />
               <Route path="deals" element={<Deals />} />
+              <Route path="deals/:id" element={<DealDetail />} />
               <Route path="tasks" element={<Tasks />} />
               <Route path="activities" element={<Activities />} />
               <Route path="team" element={<Team />} />

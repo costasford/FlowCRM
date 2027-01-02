@@ -8,6 +8,7 @@ import {
   UsersIcon,
   ChatBubbleLeftIcon
 } from '@heroicons/react/24/outline';
+import RecordLink from '../common/RecordLink';
 import { getActivityColorLight } from '../../utils/accessibleColors';
 
 const RecentActivities = ({ activities, formatTimeAgo }) => {
@@ -52,7 +53,7 @@ const RecentActivities = ({ activities, formatTimeAgo }) => {
                 </div>
                 <div className="ml-3 flex-1">
                   <p className="text-sm font-medium text-gray-900">{activity.summary}</p>
-                  <p className="text-xs text-gray-500">{activity.contact?.name}</p>
+                  <p className="text-xs text-gray-500"><RecordLink to="contacts" record={activity.contact} /></p>
                 </div>
                 <div className="text-xs text-gray-400">
                   {formatTimeAgo(activity.timestamp || activity.createdAt)}

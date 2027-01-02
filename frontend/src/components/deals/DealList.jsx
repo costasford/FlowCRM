@@ -5,15 +5,16 @@ import { usePagedList, useDebounced } from '../../hooks/usePagedList';
 import { usePermissions } from '../../hooks/usePermissions';
 import { DEAL_STAGES, errorMessage, formatDate, formatMoney } from '../../utils/format';
 import { Spinner, LoadError, EmptyState } from '../common/Loading';
+import RecordLink from '../common/RecordLink';
+import { ActionError } from '../common/RecordPage';
 import Pagination from '../common/Pagination';
-import DealDetailsModal from './DealDetailsModal';
 import NewDealModal from './NewDealModal';
 import StageSelect from './StageSelect';
 
 const HEADING = 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider';
 
 /**
- * The pipeline as a searchable table, with a deal's details and edit form.
+ * The pipeline as a searchable table, with the edit form.
  *  - `filters`, `onFilters`: { search, stage }, kept by the page so they
  *    survive a visit to the board.
  *  - `onStageChange(deal, stage)`: after a stage was saved here.
@@ -23,17 +24,9 @@ const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) =
   const { ui } = usePermissions();
   const search = useDebounced(filters.search);
   const list = usePagedList(dealsAPI.getAll, { search, stage: filters.stage }, { key: 'deals' });
-  const [viewing, setViewing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(null); // { id, stage } while a change is being saved
   const [actionError, setActionError] = useState('');
-
-  // The list's copy is the fresher one, unless the list could not be reloaded:
-  // then it is from before the last change. The deal also leaves the list when
-  // its new stage does not match the filter.
-  const viewed = viewing && ((!list.error && list.items.find((deal) => deal.id === viewing.id)) || viewing);
-
-  const view = (deal) => { setActionError(''); setViewing(deal); };
 
   // Runs one change at a time. Reloads even after a failure, because the deal
   // may have been changed or removed by someone else.
@@ -53,15 +46,13 @@ const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) =
 
   const changeStage = (deal, stage) => change(deal, stage, async () => {
     await dealsAPI.updateStage(deal.id, stage);
-    setViewing((current) => (current?.id === deal.id ? { ...current, stage } : current));
     onStageChange(deal, stage);
   }, `The stage of "${deal.title}" was not changed.`);
 
   const remove = (deal) => {
-    if (!window.confirm(`Delete "${deal.title}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete "${deal.title}"? This cannot be undone. Its tasks and activity are kept.`)) return;
     change(deal, null, async () => {
       await dealsAPI.delete(deal.id);
-      setViewing(null);
       onDeleted(deal);
     }, `"${deal.title}" was not deleted.`);
   };
@@ -84,9 +75,7 @@ const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) =
         </select>
       </div>
 
-      {actionError && !viewed && (
-        <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</div>
-      )}
+      <ActionError>{actionError}</ActionError>
 
       {list.loading ? <Spinner label="Loading deals" /> : list.error ? <LoadError message={list.error} onRetry={list.reload} /> : list.items.length === 0 ? (
         <div className="card">
@@ -112,12 +101,12 @@ const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) =
                 {list.items.map((deal) => (
                   <tr key={deal.id} className="hover:bg-gray-50">
                     <td className="px-4 py-4 max-w-xs">
-                      <p className="text-sm font-medium text-gray-900">{deal.title}</p>
+                      <p className="text-sm font-medium"><RecordLink to="deals" record={deal} /></p>
                       {deal.property && <p className="text-sm text-gray-500">{deal.property.name}{deal.unit ? ` · ${deal.unit.label}` : ''}</p>}
                       {deal.description && <p className="text-sm text-gray-500 truncate">{deal.description}</p>}
                     </td>
                     <td className="px-4 py-4">
-                      <p className="text-sm text-gray-900">{deal.contact?.name || 'No prospect'}</p>
+                      <p className="text-sm text-gray-900">{deal.contact ? <RecordLink to="contacts" record={deal.contact} /> : 'No prospect'}</p>
                       <p className="text-sm text-gray-500">{deal.contact?.email}</p>
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{formatMoney(deal.value)}</td>
@@ -128,7 +117,6 @@ const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) =
                     <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">{formatDate(deal.closeDate)}</td>
                     <td className="px-4 py-4 whitespace-nowrap text-sm">
                       <div className="flex items-center justify-end gap-3">
-                        <button type="button" className="text-blue-600 hover:text-blue-800 font-medium" aria-label={`View ${deal.title}`} onClick={() => view(deal)}>View</button>
                         {ui.canEditDeals && (
                           <button type="button" className="text-gray-500 hover:text-gray-700 disabled:opacity-50" aria-label={`Edit ${deal.title}`}
                             disabled={saving !== null} onClick={() => setEditing(deal)}>
@@ -152,17 +140,15 @@ const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) =
         </div>
       )}
 
-      <DealDetailsModal
-        deal={viewed} error={actionError} canEdit={ui.canEditDeals} canDelete={ui.canDeleteDeals}
-        savingStage={viewed && savingStage(viewed)} busy={saving !== null}
-        onStageChange={(stage) => changeStage(viewed, stage)}
-        onEdit={() => { setEditing(viewed); setViewing(null); setActionError(''); }}
-        onDelete={() => remove(viewed)}
-        onClose={() => { setViewing(null); setActionError(''); }}
-      />
       <NewDealModal
         isOpen={editing !== null} editDeal={editing} onClose={() => setEditing(null)}
-        onSuccess={() => { setEditing(null); setActionError(''); onChanged(); list.reload(); }}
+        onSuccess={(saved) => {
+          if (saved && saved.stage !== editing.stage) onStageChange(saved, saved.stage);
+          setEditing(null);
+          setActionError('');
+          onChanged();
+          list.reload();
+        }}
       />
     </div>
   );

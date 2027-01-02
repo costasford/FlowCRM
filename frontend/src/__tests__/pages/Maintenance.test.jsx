@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import Maintenance from '../../pages/Maintenance';
 import * as api from '../../utils/api';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -34,14 +35,14 @@ describe('Maintenance page', () => {
   });
 
   test('starts with one request, for work still to do', async () => {
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     expect(await screen.findByText('No hot water')).toBeInTheDocument();
     expect(screen.getByText('1 request')).toBeInTheDocument();
     expect(api.maintenanceAPI.getAll.mock.calls).toEqual([[{ page: 1, limit: 20, status: 'active' }]]);
   });
 
   test('searches within the chosen filter and says when nothing matches', async () => {
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     await screen.findByText('No hot water');
     api.maintenanceAPI.getAll.mockResolvedValue(page([]));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search requests' }), { target: { value: 'roof' } });
@@ -52,13 +53,13 @@ describe('Maintenance page', () => {
 
   test('an empty to-do list says there is nothing to do', async () => {
     api.maintenanceAPI.getAll.mockResolvedValue(page([]));
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     expect(await screen.findByText('Nothing to do')).toBeInTheDocument();
   });
 
   test('completing a request on page 2 refreshes page 2', async () => {
     api.maintenanceAPI.getAll.mockImplementation(async ({ page: number }) => page([request({ title: `Job ${number}` })], number, 21));
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     await screen.findByText('Job 2');
     api.maintenanceAPI.getAll.mockClear();
@@ -70,13 +71,13 @@ describe('Maintenance page', () => {
 
   test('shows why an action was refused', async () => {
     api.maintenanceAPI.update.mockRejectedValueOnce({ response: { status: 400, data: { error: 'Contact not found' } } });
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Contact not found');
   });
 
   test('a new request is made with the property, unit and people that were picked', async () => {
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'New request' }));
     fireEvent.change(screen.getByLabelText(/What needs doing/), { target: { value: 'Leaky tap' } });
     expect(screen.getByLabelText('Unit')).toBeDisabled();
@@ -96,14 +97,14 @@ describe('Maintenance page', () => {
 
   test('a unit that was removed is still shown on its old requests', async () => {
     api.unitsAPI.getAll.mockResolvedValue({ units: [{ id: 'u2', label: '2B' }] });
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: /^Edit/ }));
     await screen.findByRole('option', { name: '2B' });
     expect(screen.getByRole('combobox', { name: 'Unit' })).toHaveDisplayValue('1A');
   });
 
   test('editing shows the saved names; another property clears the unit and lists its own', async () => {
-    render(<Maintenance />);
+    render(<Maintenance />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit No hot water' }));
     expect(screen.getByRole('combobox', { name: /Property/ })).toHaveValue('Harbor View');
     expect(screen.getByRole('combobox', { name: 'Reported by' })).toHaveValue('Grace Kim');

@@ -12,8 +12,8 @@ Property management software for a small portfolio: the buildings, their units, 
 - **Leases.** One active lease per unit, with tenant, term, rent and deposit. Ending a lease frees the unit and keeps the lease as history. A filter lists the leases ending in the next 60 days.
 - **Rent roll.** Every unit with its tenant, lease end and rent, with totals for monthly and annual rent, occupancy, the cost of vacancy at asking rent, and deposits held. Downloads as CSV.
 - **Maintenance.** Requests against a unit or a whole building, with priority, status, who reported it, the vendor and the cost. Sorted most urgent first.
-- **Leasing pipeline.** A drag-and-drop board that follows each prospect from Inquiry through Showing, Application and Approval to Leased or Lost. Moving a deal to Leased offers to create the lease.
-- **Contacts.** Prospects, tenants, owners and vendors in one list. A prospect becomes a tenant when their lease starts.
+- **Leasing pipeline.** A drag-and-drop board that follows each prospect from Inquiry through Showing, Application and Approval to Leased or Lost. Moving a deal to Leased offers to create the lease. Each deal has its own page with its tasks and history.
+- **Contacts.** Prospects, tenants, owners and vendors in one list. Each has a page that gathers their leases, deals, properties, maintenance, tasks and every call or note about them. A prospect becomes a tenant when their lease starts.
 - **Tasks and activities.** Follow-ups with due dates and an assignee, and a log of calls, emails, meetings and notes.
 - **Accounts.** Everyone can change their own name, email and password. Admins add people, set their role, reset a password, and switch an account off while keeping its records.
 - **Dashboard.** Occupancy, monthly rent, leases ending soon and open maintenance, plus recent work.
@@ -39,6 +39,7 @@ The public demo login is an agent, so the demo lets you look at the portfolio an
 - Every route checks the caller's role on the server, not only in the interface.
 - Input is validated and only named fields are accepted, so a request cannot set columns it should not.
 - Rules that must always hold live in the database: one active lease per unit, unique unit labels within a property, a lease cannot end before it starts.
+- Deleting a deal keeps its tasks and logged activity.
 - A property, unit, tenant or owner that still has leases or open work attached cannot be deleted by accident.
 - Login attempts are rate limited.
 - `scripts/backup-db.sh` takes a checked nightly backup of the database (see [DEPLOY.md](DEPLOY.md)).

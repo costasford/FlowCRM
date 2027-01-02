@@ -10,8 +10,13 @@ const EMPTY = {
   closeDate: '', contactId: '', propertyId: '', unitId: ''
 };
 
-/** Create or edit a deal: one prospect's interest in a property or unit. */
-const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null }) => {
+/**
+ * Create or edit a deal: one prospect's interest in a property or unit.
+ *  - `editDeal`: edit this deal.
+ *  - `preset`: for a new deal, start with { contactId, contactName }.
+ *  - `onSuccess(deal)`: gets the deal as it was saved.
+ */
+const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null, preset = null }) => {
   const [form, setForm] = useState(EMPTY);
   const [units, setUnits] = useState([]);
 
@@ -23,7 +28,10 @@ const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null }) => {
           value: editDeal.value ?? '', probability: String(editDeal.probability ?? 50), priority: editDeal.priority || 'medium',
           closeDate: editDeal.closeDate || '', contactId: editDeal.contactId || '', propertyId: editDeal.propertyId || '', unitId: editDeal.unitId || ''
         }
-      : EMPTY);
+      : { ...EMPTY, contactId: preset?.contactId || '' });
+    // `preset` is read once, when the dialog opens. Callers build it inline, so
+    // depending on it would reset the form on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editDeal]);
 
   // The unit list follows the chosen property.
@@ -63,16 +71,15 @@ const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null }) => {
     // or stays on hold if it was.
     const status = { leased: 'won', lost: 'lost' }[form.stage] || (editDeal?.status === 'on_hold' ? 'on_hold' : 'open');
     const data = { ...form, status };
-    if (editDeal) await dealsAPI.update(editDeal.id, data);
-    else await dealsAPI.create(data);
-    onSuccess();
+    const saved = editDeal ? await dealsAPI.update(editDeal.id, data) : await dealsAPI.create(data);
+    onSuccess(saved?.deal);
   };
 
   return (
     <FormModal isOpen={isOpen} onClose={onClose} onSubmit={submit} title={editDeal ? 'Edit deal' : 'New deal'} submitLabel={editDeal ? 'Save deal' : 'Create deal'}>
       <Field label="Title" required value={form.title} onChange={set('title')} maxLength={255} placeholder="e.g. Dana Whitfield - Harbor View 3A" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <ContactPicker label="Prospect" value={form.contactId} selectedLabel={editDeal?.contact?.name}
+        <ContactPicker label="Prospect" value={form.contactId} selectedLabel={editDeal ? editDeal.contact?.name : preset?.contactName}
           onChange={(contactId) => setForm((current) => ({ ...current, contactId }))} />
         <Field label="Stage" as="select" value={form.stage} onChange={set('stage')}>
           {DEAL_STAGES.map((stage) => <option key={stage.id} value={stage.id}>{stage.title}</option>)}

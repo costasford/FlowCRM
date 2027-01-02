@@ -31,6 +31,7 @@ export const tasksAPI = {
 
 export const dealsAPI = {
   getAll: jest.fn(() => Promise.resolve({ deals: [] })),
+  getById: jest.fn(() => Promise.resolve({ deal: {} })),
   create: jest.fn(() => Promise.resolve({ deal: {} })),
   update: jest.fn(() => Promise.resolve({ deal: {} })),
   updateStage: jest.fn(() => Promise.resolve({ deal: {} })),
@@ -40,6 +41,7 @@ export const dealsAPI = {
 
 export const contactsAPI = {
   getAll: jest.fn(() => Promise.resolve({ contacts: [] })),
+  getById: jest.fn(() => Promise.resolve({ contact: {} })),
   create: jest.fn(() => Promise.resolve({ contact: {} })),
   update: jest.fn(() => Promise.resolve({ contact: {} })),
   delete: jest.fn(() => Promise.resolve()),

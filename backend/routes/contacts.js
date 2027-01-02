@@ -140,36 +140,14 @@ router.get('/', [
 });
 
 // GET /api/contacts/:id - Get single contact
-router.get('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const contact = await Contact.findOne({
-      where: { id, isActive: true },
-      include: [
-        {
-          model: LeadScore,
-          as: 'leadScore'
-        }
-      ]
-    });
-
-    if (!contact) {
-      return res.status(404).json({
-        error: 'Contact not found'
-      });
-    }
-
-    res.json({ contact });
-
-  } catch (error) {
-    console.error('Get contact error:', error);
-    res.status(500).json({
-      error: 'Failed to retrieve contact',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
+router.get('/:id', [param('id').isUUID()], handle('retrieve contact', async (req, res) => {
+  const contact = await Contact.findOne({
+    where: { id: req.params.id, isActive: true },
+    include: [{ model: LeadScore, as: 'leadScore' }]
+  });
+  if (!contact) throw new HttpError(404, 'Contact not found');
+  res.json({ contact });
+}));
 
 // POST /api/contacts - Create new contact
 router.post('/', requirePermission('contacts.create'), contactValidation, async (req, res) => {
@@ -209,7 +187,7 @@ router.post('/', requirePermission('contacts.create'), contactValidation, async 
 });
 
 // PUT /api/contacts/:id - Update contact
-router.put('/:id', requirePermission('contacts.edit'), contactValidation, async (req, res) => {
+router.put('/:id', requirePermission('contacts.edit'), [param('id').isUUID()], contactValidation, async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {

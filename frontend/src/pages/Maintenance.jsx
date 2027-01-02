@@ -10,6 +10,7 @@ import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
 import FormModal from '../components/common/FormModal';
 import Field from '../components/common/Field';
 import Pagination from '../components/common/Pagination';
+import RecordLink from '../components/common/RecordLink';
 import { ContactPicker, PropertyPicker } from '../components/common/RecordPickers';
 
 const EMPTY = {
@@ -169,13 +170,13 @@ const Maintenance = () => {
                         <Badge tone={MAINTENANCE_TONES[request.status]}>{MAINTENANCE_STATUS_LABELS[request.status]}</Badge>
                       </div>
                       <p className="mt-1 text-sm text-gray-600">
-                        {request.property?.name}{request.unit ? ` · ${request.unit.label}` : ' · whole property'}
+                        <RecordLink to="properties" record={request.property} />{request.unit ? ` · ${request.unit.label}` : ' · whole property'}
                       </p>
                       {request.description && <p className="mt-1 text-sm text-gray-700">{request.description}</p>}
                       <p className="mt-1 text-xs text-gray-500">
                         Opened {formatDate(request.createdAt)}
-                        {request.requestedBy ? ` · reported by ${request.requestedBy.name}` : ''}
-                        {request.vendor ? ` · vendor: ${request.vendor.name}${request.vendor.companyName ? `, ${request.vendor.companyName}` : ''}` : ''}
+                        {request.requestedBy && <> · reported by <RecordLink to="contacts" record={request.requestedBy} /></>}
+                        {request.vendor && <> · vendor: <RecordLink to="contacts" record={request.vendor} />{request.vendor.companyName ? `, ${request.vendor.companyName}` : ''}</>}
                         {request.completedAt ? ` · completed ${formatDate(request.completedAt)}` : ''}
                         {request.cost !== null ? ` · cost ${formatMoney(request.cost)}` : ''}
                       </p>

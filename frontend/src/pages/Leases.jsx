@@ -4,12 +4,14 @@ import { PlusIcon, MagnifyingGlassIcon, DocumentTextIcon, ArrowDownTrayIcon } fr
 import { leasesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
-import { formatDate, formatMoney, daysUntil, todayISO, errorMessage, LEASE_STATUS_LABELS } from '../utils/format';
+import { formatDate, formatMoney, todayISO, errorMessage, LEASE_STATUS_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { LEASE_TONES } from '../utils/tones';
 import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
 import Pagination from '../components/common/Pagination';
 import LeaseFormModal from '../components/leases/LeaseFormModal';
+import LeaseTerm from '../components/leases/LeaseTerm';
+import RecordLink from '../components/common/RecordLink';
 
 const FILTERS = [
   { id: 'active', label: 'Active', params: { status: 'active' } },
@@ -18,18 +20,6 @@ const FILTERS = [
   { id: 'ended', label: 'Ended', params: { status: 'ended' } },
   { id: 'all', label: 'All', params: {} },
 ];
-
-const Term = ({ lease }) => {
-  if (!lease.endDate) return <>From {formatDate(lease.startDate)} · month-to-month</>;
-  const days = daysUntil(lease.endDate);
-  const soon = lease.status === 'active' && days <= 60;
-  return (
-    <>
-      {formatDate(lease.startDate)} – {formatDate(lease.endDate)}
-      {soon && <span className={days < 0 ? 'text-red-700' : 'text-orange-700'}> · {days < 0 ? 'past its end date' : `${days} day${days === 1 ? '' : 's'} left`}</span>}
-    </>
-  );
-};
 
 const tabClass = (selected) =>
   `px-4 py-2 text-sm font-medium border-b-2 -mb-px ${selected ? 'border-blue-600 text-blue-700 dark:text-blue-400' : 'border-transparent text-gray-600 hover:text-gray-900'}`;
@@ -118,12 +108,12 @@ const LeaseList = ({ list, canManage, canDelete, onEdit }) => {
                 <tbody className="divide-y divide-gray-200">
                   {list.items.map((lease) => (
                     <tr key={lease.id}>
-                      <th scope="row" className="py-3 pr-4 text-left font-medium text-gray-900">{lease.tenant?.name}</th>
+                      <th scope="row" className="py-3 pr-4 text-left font-medium"><RecordLink to="contacts" record={lease.tenant} /></th>
                       <td className="py-3 pr-4">
                         <Link to={`/properties/${lease.unit?.property?.id}`} className="text-blue-600 hover:text-blue-800">{lease.unit?.property?.name}</Link>
                         <span className="text-gray-600"> · {lease.unit?.label}</span>
                       </td>
-                      <td className="py-3 pr-4 text-gray-600"><Term lease={lease} /></td>
+                      <td className="py-3 pr-4 text-gray-600"><LeaseTerm lease={lease} /></td>
                       <td className="py-3 pr-4 text-right font-medium text-gray-900">{formatMoney(lease.rentAmount)}</td>
                       <td className="py-3 pr-4"><Badge tone={LEASE_TONES[lease.status]}>{LEASE_STATUS_LABELS[lease.status]}</Badge></td>
                       <td className="py-3 text-right whitespace-nowrap">
@@ -217,7 +207,7 @@ const RentRoll = ({ refreshKey }) => {
                   <tr key={row.unitId}>
                     <td className="py-2.5 pr-4"><Link to={`/properties/${row.propertyId}`} className="text-blue-600 hover:text-blue-800">{row.propertyName}</Link></td>
                     <th scope="row" className="py-2.5 pr-4 text-left font-medium text-gray-900 whitespace-nowrap">{row.unitLabel}</th>
-                    <td className="py-2.5 pr-4">{row.occupied ? <span className="text-gray-900">{row.tenantName}</span> : <Badge tone="yellow">Vacant</Badge>}</td>
+                    <td className="py-2.5 pr-4">{row.occupied ? <RecordLink to="contacts" record={{ id: row.tenantId, name: row.tenantName }} /> : <Badge tone="yellow">Vacant</Badge>}</td>
                     <td className="py-2.5 pr-4 text-gray-600 whitespace-nowrap">{row.occupied ? (row.leaseEnd ? formatDate(row.leaseEnd) : 'Month-to-month') : '—'}</td>
                     <td className="py-2.5 pr-4 text-right text-gray-600">{formatMoney(row.marketRent)}</td>
                     <td className="py-2.5 text-right font-medium text-gray-900">{formatMoney(row.rentAmount)}</td>

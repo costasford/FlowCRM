@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import Activities from '../../pages/Activities';
 import { activitiesAPI, contactsAPI } from '../../utils/api';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -37,11 +38,11 @@ describe('Activities page', () => {
       activity({ id: 'a2', summary: 'Sent the forms', timestamp: yesterday.toISOString() }),
       activity({ id: 'a3', summary: 'First visit', timestamp: new Date(2026, 2, 5, 15, 45).toISOString() })
     ]);
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
 
     const today = within(await screen.findByRole('region', { name: 'Today' }));
     expect(today.getByText('Called about parking')).toBeInTheDocument();
-    expect(today.getByText('Contact: Dana Whitfield')).toBeInTheDocument();
+    expect(today.getByRole('link', { name: 'Dana Whitfield' })).toHaveAttribute('href', '/contacts/c1');
     expect(today.getByText('Positive')).toBeInTheDocument();
     expect(today.queryByText('Sent the forms')).not.toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Yesterday' })).getByText('Sent the forms')).toBeInTheDocument();
@@ -51,7 +52,7 @@ describe('Activities page', () => {
   });
 
   test('the type filter and search are sent to the server', async () => {
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
     await screen.findByText('Called about parking');
     expect(lastRequest()).toEqual({ page: 1, limit: 20 });
     fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value: 'email' } });
@@ -61,7 +62,7 @@ describe('Activities page', () => {
 
   test('an empty list reads differently when a filter is on', async () => {
     answer([]);
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
     expect(await screen.findByText('No activities yet')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value: 'meeting' } });
     expect(await screen.findByText('No activities match')).toBeInTheDocument();
@@ -69,7 +70,7 @@ describe('Activities page', () => {
   });
 
   test('logs a call with the person it was with', async () => {
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
     const form = await openForm();
     fireEvent.change(form.getByLabelText('Type'), { target: { value: 'call' } });
     fireEvent.change(form.getByLabelText(/Summary/), { target: { value: 'Agreed a visit' } });
@@ -87,7 +88,7 @@ describe('Activities page', () => {
 
   test('logging from a later page goes back to the first, where the new one is', async () => {
     answer([activity()], { totalPages: 2, totalCount: 21 });
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     await waitFor(() => expect(lastRequest().page).toBe(2));
     const form = await openForm();
@@ -98,7 +99,7 @@ describe('Activities page', () => {
 
   test('a failed save keeps what was typed and says why', async () => {
     activitiesAPI.create.mockRejectedValue({ response: { data: { error: 'Failed to create activity' } } });
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
     const form = await openForm();
     fireEvent.change(form.getByLabelText(/Summary/), { target: { value: 'Left a note' } });
     fireEvent.click(form.getByRole('button', { name: 'Log activity' }));
@@ -108,7 +109,7 @@ describe('Activities page', () => {
 
   test('someone who cannot log activities gets no button', async () => {
     usePermissions.mockReturnValue({ ui: { canCreateActivities: false } });
-    render(<Activities />);
+    render(<Activities />, { wrapper: MemoryRouter });
     await screen.findByText('Called about parking');
     expect(screen.queryByRole('button', { name: 'Log activity' })).not.toBeInTheDocument();
   });

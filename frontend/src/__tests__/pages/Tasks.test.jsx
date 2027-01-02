@@ -53,17 +53,17 @@ describe('Tasks page', () => {
   afterEach(() => jest.restoreAllMocks());
 
   test('starts with unfinished tasks and shows who and what each is about', async () => {
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     expect(await screen.findByText('Call about the lease')).toBeInTheDocument();
     expect(screen.getByText('High')).toBeInTheDocument();
     expect(screen.getByText('Assigned to Priya Shah')).toBeInTheDocument();
-    expect(screen.getByText('Contact: Dana Whitfield')).toBeInTheDocument();
-    expect(screen.getByText('Deal: Unit 4B')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dana Whitfield' })).toHaveAttribute('href', '/contacts/c1');
+    expect(screen.getByRole('link', { name: 'Unit 4B' })).toHaveAttribute('href', '/deals/d1');
     expect(lastRequest()).toEqual({ page: 1, limit: 20, status: 'active' });
   });
 
   test('the filters and search are sent to the server', async () => {
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     await screen.findByText('Call about the lease');
     fireEvent.click(screen.getByRole('button', { name: 'Completed' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mine' }));
@@ -77,7 +77,7 @@ describe('Tasks page', () => {
 
   test('later pages can be reached', async () => {
     answer([task()], { totalPages: 2, totalCount: 21 });
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     await waitFor(() => expect(lastRequest().page).toBe(2));
   });
@@ -89,7 +89,7 @@ describe('Tasks page', () => {
       task({ id: '2', title: 'Now', dueDate: daysFromToday(0) }),
       task({ id: '3', title: 'Finished late', dueDate: past, status: 'completed' })
     ]);
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const row = async (title) => within((await screen.findByText(title)).closest('li'));
     expect((await row('Late')).getByText(`Due ${formatDate(past)} (overdue)`)).toBeInTheDocument();
     expect((await row('Now')).getByText('Due today')).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe('Tasks page', () => {
   });
 
   test('completing a task refreshes the list', async () => {
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const button = await screen.findByRole('button', { name: 'Complete Call about the lease' });
     answer([]);
     fireEvent.click(button);
@@ -107,7 +107,7 @@ describe('Tasks page', () => {
 
   test.each(['completed', 'cancelled'])('a %s task can be reopened', async (status) => {
     answer([task({ status })]);
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'Reopen Call about the lease' }));
     await waitFor(() => expect(tasksAPI.update).toHaveBeenCalledWith('t1', { title: 'Call about the lease', status: 'pending' }));
     expect(screen.queryByRole('button', { name: /^Complete / })).not.toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('Tasks page', () => {
 
   test('a failed action says why and keeps the task', async () => {
     tasksAPI.complete.mockRejectedValue({ response: { data: { error: 'Task not found' } } });
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: /^Complete / }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Task not found');
     expect(screen.getByText('Call about the lease')).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('Tasks page', () => {
 
   test('deleting asks first', async () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const button = await screen.findByRole('button', { name: 'Delete Call about the lease' });
     fireEvent.click(button);
     expect(tasksAPI.delete).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ describe('Tasks page', () => {
   });
 
   test('a new task belongs to whoever adds it unless they choose someone else', async () => {
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     fireEvent.click(await screen.findByRole('button', { name: 'New task' }));
     const form = within(await screen.findByRole('dialog'));
     const assignee = form.getByRole('combobox', { name: 'Assigned to' });
@@ -157,7 +157,7 @@ describe('Tasks page', () => {
 
   test('editing starts from the saved values and leaves the deal alone', async () => {
     answer([task({ dueDate: '2027-03-05' })]);
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const form = await openTask();
     expect(form.getByLabelText('Due date')).toHaveValue('2027-03-05');
     expect(form.getByLabelText('Contact')).toHaveValue('Dana Whitfield');
@@ -173,7 +173,7 @@ describe('Tasks page', () => {
 
   test('an assignee who is no longer active stays selected', async () => {
     answer([task({ assignedUserId: 'gone', assignedUser: { id: 'gone', name: 'Former Colleague' } })]);
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const form = await openTask();
     await form.findByRole('option', { name: 'Ana Ruiz' });
     expect(form.getByRole('combobox', { name: 'Assigned to' })).toHaveDisplayValue('Former Colleague');
@@ -181,7 +181,7 @@ describe('Tasks page', () => {
 
   test('an agent can edit but not delete or reassign, and the user list is never requested', async () => {
     signInAs('agent');
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const form = await openTask();
     expect(form.queryByLabelText('Assigned to')).not.toBeInTheDocument();
     fireEvent.click(form.getByRole('button', { name: 'Save task' }));
@@ -194,7 +194,7 @@ describe('Tasks page', () => {
 
   test('a failed save keeps the form open with the reason', async () => {
     tasksAPI.update.mockRejectedValue({ response: { data: { error: 'Failed to update task' } } });
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     const form = await openTask();
     fireEvent.click(form.getByRole('button', { name: 'Save task' }));
     expect(await form.findByRole('alert')).toHaveTextContent('Failed to update task');
@@ -203,7 +203,7 @@ describe('Tasks page', () => {
 
   test('a failed load can be retried', async () => {
     tasksAPI.getAll.mockRejectedValue({ response: { data: { error: 'Server is restarting' } } });
-    render(<Tasks />);
+    render(<Tasks />, { wrapper: MemoryRouter });
     expect(await screen.findByRole('alert')).toHaveTextContent('Server is restarting');
     answer([task()]);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));

@@ -3,7 +3,7 @@ import { PlusIcon, TableCellsIcon, Squares2X2Icon } from '@heroicons/react/24/ou
 import KanbanBoard from '../components/deals/KanbanBoard';
 import DealList from '../components/deals/DealList';
 import NewDealModal from '../components/deals/NewDealModal';
-import LeaseFormModal from '../components/leases/LeaseFormModal';
+import LeasePrompt from '../components/deals/LeasePrompt';
 import { usePermissions } from '../hooks/usePermissions';
 
 const VIEWS = [
@@ -23,7 +23,6 @@ const Deals = () => {
   const [listVersion, setListVersion] = useState(0);
   // A deal that just reached Leased: offer to write its lease.
   const [leasedDeal, setLeasedDeal] = useState(null);
-  const [leasePreset, setLeasePreset] = useState(null);
 
   const reloadBoard = () => setBoardVersion((version) => version + 1);
 
@@ -59,31 +58,7 @@ const Deals = () => {
         </div>
       </div>
 
-      {leasedDeal && (
-        <div role="status" className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <p className="text-sm text-green-900">
-            <span className="font-medium">{leasedDeal.title}</span> is marked Leased. Create the lease so the unit shows as occupied.
-          </p>
-          <div className="flex gap-2 flex-none">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => {
-                setLeasePreset({
-                  unitId: leasedDeal.unitId || '',
-                  tenantContactId: leasedDeal.contactId || '',
-                  tenantName: leasedDeal.contact?.name,
-                  rentAmount: leasedDeal.unit?.marketRent ?? ''
-                });
-                setLeasedDeal(null);
-              }}
-            >
-              Create lease
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setLeasedDeal(null)}>Not now</button>
-          </div>
-        </div>
-      )}
+      <LeasePrompt deal={leasedDeal} onClose={() => setLeasedDeal(null)} />
 
       {view === 'board' ? (
         <KanbanBoard key={boardVersion} canEdit={ui.canEditDeals} onStageChange={noteStageChange} />
@@ -99,17 +74,12 @@ const Deals = () => {
       <NewDealModal
         isOpen={showNewDeal}
         onClose={() => setShowNewDeal(false)}
-        onSuccess={() => {
+        onSuccess={(deal) => {
           setShowNewDeal(false);
+          if (deal?.stage === 'leased') noteStageChange(deal, 'leased');
           reloadBoard();
           setListVersion((version) => version + 1);
         }}
-      />
-      <LeaseFormModal
-        isOpen={leasePreset !== null}
-        preset={leasePreset}
-        onClose={() => setLeasePreset(null)}
-        onSaved={() => setLeasePreset(null)}
       />
     </div>
   );

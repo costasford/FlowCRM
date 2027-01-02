@@ -48,6 +48,7 @@ export const PROPERTY_TYPE_LABELS = { residential: 'Residential', commercial: 'C
 export const CONTACT_TYPE_LABELS = { prospect: 'Prospect', tenant: 'Tenant', owner: 'Owner', vendor: 'Vendor', other: 'Other' };
 export const LEASE_STATUS_LABELS = { draft: 'Draft', active: 'Active', ended: 'Ended' };
 export const MAINTENANCE_STATUS_LABELS = { open: 'Open', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
+export const TASK_STATUS_LABELS = { pending: 'Not started', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
 export const PRIORITY_LABELS = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' };
 
 // The leasing pipeline, in order.

@@ -75,11 +75,13 @@ router.get('/', [
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 100 }),
   query('search').optional().trim(),
-  query('type').optional().isIn(Property.TYPES)
+  query('type').optional().isIn(Property.TYPES),
+  query('ownerContactId').optional().isUUID()
 ], handle('retrieve properties', async (req, res) => {
   const page = paging(req.query);
   const where = { isActive: true };
   if (req.query.type) where.type = req.query.type;
+  if (req.query.ownerContactId) where.ownerContactId = req.query.ownerContactId;
   if (req.query.search) {
     const like = contains(req.query.search);
     where[Op.or] = [{ name: like }, { addressLine1: like }, { city: like }, { state: like }];

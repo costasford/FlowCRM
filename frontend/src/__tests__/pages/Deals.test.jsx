@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import Deals from '../../pages/Deals';
 import { DealCardView } from '../../components/deals/DealCard';
@@ -40,7 +41,7 @@ const allow = (ui = {}) => usePermissions.mockReturnValue({
 });
 
 const openList = async (user) => {
-  render(<Deals />);
+  render(<Deals />, { wrapper: MemoryRouter });
   await user.click(screen.getByRole('button', { name: 'List view' }));
   return screen.findByRole('row', { name: /Dana at 3A/ });
 };
@@ -66,7 +67,7 @@ describe('Leasing pipeline page', () => {
 
   describe('list', () => {
     test('is only fetched once it is opened, and shows the move-in day as stored', async () => {
-      render(<Deals />);
+      render(<Deals />, { wrapper: MemoryRouter });
       await screen.findByText('Dana at 3A');
       expect(api.dealsAPI.getAll).not.toHaveBeenCalled();
 
@@ -74,6 +75,8 @@ describe('Leasing pipeline page', () => {
       const row = await screen.findByRole('row', { name: /Dana at 3A/ });
       expect(screen.getByRole('columnheader', { name: 'Expected move-in' })).toBeInTheDocument();
       expect(row).toHaveTextContent('Mar 5, 2027');
+      expect(within(row).getByRole('link', { name: 'Dana at 3A' })).toHaveAttribute('href', '/deals/d1');
+      expect(within(row).getByRole('link', { name: 'Dana Whitfield' })).toHaveAttribute('href', '/contacts/c1');
       expect(row).toHaveTextContent('Harbor View · 3A');
       expect(row).toHaveTextContent('$22,200');
     });
@@ -116,10 +119,6 @@ describe('Leasing pipeline page', () => {
       allow({ canDeleteDeals: false });
       await openList(user);
       expect(screen.getByRole('button', { name: 'Edit Dana at 3A' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
-
-      await user.click(screen.getByRole('button', { name: 'View Dana at 3A' }));
-      expect(screen.getByRole('button', { name: 'Edit deal' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Delete/ })).not.toBeInTheDocument();
     });
 
@@ -186,57 +185,24 @@ describe('Leasing pipeline page', () => {
     });
   });
 
-  describe('details', () => {
-    const openDetails = async () => {
-      await openList(user);
-      await user.click(screen.getByRole('button', { name: 'View Dana at 3A' }));
-      return screen.getByRole('dialog');
-    };
-
-    test('shows the property, unit and move-in date', async () => {
-      const dialog = await openDetails();
-      expect(dialog).toHaveTextContent('PropertyHarbor View');
-      expect(dialog).toHaveTextContent('Unit3A');
-      expect(dialog).toHaveTextContent('Expected move-inMar 5, 2027');
-    });
-
-    test('a failed stage change is reported inside the dialog, which keeps the true stage', async () => {
-      const dialog = await openDetails();
-      api.dealsAPI.updateStage.mockRejectedValue({ response: { data: { error: 'Failed to update deal stage' } } });
-      await user.selectOptions(within(dialog).getByRole('combobox'), 'lost');
-
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent('was not changed');
-      await waitFor(() => expect(within(dialog).getByRole('combobox')).toHaveValue('inquiry'));
-    });
-
-    test('keeps a saved stage when the list cannot be reloaded after it', async () => {
-      const row = await openList(user);
-      await user.click(within(row).getByRole('button', { name: /^View/ }));
-      const dialog = await screen.findByRole('dialog');
-      api.dealsAPI.getAll.mockRejectedValue({ response: { status: 503, data: {} } });
-      await user.selectOptions(within(dialog).getByRole('combobox', { name: /Stage/ }), 'showing');
-      await waitFor(() => expect(within(dialog).getByRole('combobox', { name: /Stage/ })).toBeEnabled());
-      expect(within(dialog).getByRole('combobox', { name: /Stage/ })).toHaveValue('showing');
-    });
-
-    test('stays open with the new stage when the deal no longer matches the filter', async () => {
-      const dialog = await openDetails();
-      api.dealsAPI.updateStage.mockImplementation(async () => { serveList([]); });
-      await user.selectOptions(within(dialog).getByRole('combobox'), 'showing');
-
-      expect(await screen.findByText('No deals yet')).toBeInTheDocument();
-      await waitFor(() => expect(within(dialog).getByRole('combobox')).toHaveAttribute('aria-busy', 'false'));
-      expect(within(dialog).getByRole('combobox')).toHaveValue('showing');
-    });
-
-    test('deleting closes the dialog and removes the row', async () => {
-      const dialog = await openDetails();
-      api.dealsAPI.delete.mockImplementation(async () => { serveList([]); });
-      await user.click(within(dialog).getByRole('button', { name: 'Delete deal' }));
-
-      expect(await screen.findByText('No deals yet')).toBeInTheDocument();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
+  test.each([
+    ['the edit form', async () => {
+      await user.click(screen.getByRole('button', { name: 'Edit Dana at 3A' }));
+      await dialogReady();
+      api.dealsAPI.update.mockResolvedValue({ deal: deal({ stage: 'leased' }) });
+      await user.click(screen.getByRole('button', { name: 'Save deal' }));
+    }],
+    ['a new deal', async () => {
+      await user.click(screen.getByRole('button', { name: 'New deal' }));
+      await dialogReady();
+      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Dana at 3A');
+      api.dealsAPI.create.mockResolvedValue({ deal: deal({ stage: 'leased' }) });
+      await user.click(screen.getByRole('button', { name: 'Create deal' }));
+    }],
+  ])('a deal that is Leased through %s is offered a lease too', async (_how, save) => {
+    await openList(user);
+    await save();
+    expect(await screen.findByRole('button', { name: 'Create lease' })).toBeInTheDocument();
   });
 
   describe('form', () => {
@@ -285,7 +251,7 @@ describe('Leasing pipeline page', () => {
 
   describe('board', () => {
     test('a failed move says so and puts the card back', async () => {
-      render(<Deals />);
+      render(<Deals />, { wrapper: MemoryRouter });
       await screen.findByText('Dana at 3A');
       api.dealsAPI.updateStage.mockRejectedValue({ response: { data: { error: 'Failed to update deal stage' } } });
 
@@ -305,7 +271,7 @@ describe('Leasing pipeline page', () => {
       serveBoard({ inquiry: [deal(), second] });
       let finishFirst;
       api.dealsAPI.updateStage.mockImplementation((id) => (id === 'd1' ? new Promise((resolve) => { finishFirst = resolve; }) : Promise.resolve({})));
-      render(<Deals />);
+      render(<Deals />, { wrapper: MemoryRouter });
       await screen.findByText('Lee at 2B');
       const pickUp = (id) => act(() => mockDrag.onDragStart({ active: { id } }));
       const moveTo = (id, stage) => act(() => mockDrag.onDragOver({ active: { id }, over: { id: stage } }));
@@ -326,15 +292,29 @@ describe('Leasing pipeline page', () => {
       expect(api.dealsAPI.getPipeline).toHaveBeenCalledTimes(1);
     });
 
+    test('a card leads to its deal, and Enter on the link does not pick the card up', async () => {
+      render(<Deals />, { wrapper: MemoryRouter });
+      const link = await screen.findByRole('link', { name: 'Dana at 3A' });
+      expect(link).toHaveAttribute('href', '/deals/d1');
+      link.focus();
+      await user.keyboard('{Enter}');
+      expect(screen.getAllByText('Dana at 3A')).toHaveLength(1); // a second would be the card being dragged
+
+      const card = screen.getByRole('group', { name: 'Dana at 3A' });
+      card.focus();
+      await user.keyboard(' ');
+      await waitFor(() => expect(screen.getAllByText('Dana at 3A')).toHaveLength(2));
+    });
+
     test('a pipeline that cannot be loaded is not shown as an empty one', async () => {
       api.dealsAPI.getPipeline.mockRejectedValue({ response: { data: { error: 'Server is restarting' } } });
-      render(<Deals />);
+      render(<Deals />, { wrapper: MemoryRouter });
       expect(await screen.findByRole('alert')).toHaveTextContent('Server is restarting');
       expect(screen.queryByText('No deals in this stage')).not.toBeInTheDocument();
     });
 
     test('a card is overdue the day after the move-in date, not on it', () => {
-      const { rerender } = render(<DealCardView deal={deal({ closeDate: todayISO() })} />);
+      const { rerender } = render(<DealCardView deal={deal({ closeDate: todayISO() })} />, { wrapper: MemoryRouter });
       expect(screen.getByTitle('Expected move-in')).toBeInTheDocument();
 
       rerender(<DealCardView deal={deal({ closeDate: '2020-03-05' })} />);

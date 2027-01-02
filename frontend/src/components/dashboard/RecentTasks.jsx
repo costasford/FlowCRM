@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
+import RecordLink from '../common/RecordLink';
 import { getPriorityColor } from '../../utils/accessibleColors';
 import { formatDate } from '../../utils/format';
 
@@ -30,10 +31,10 @@ const RecentTasks = ({ tasks }) => {
                 <p className="text-sm font-medium text-gray-900">{task.title}</p>
                 <div className="flex items-center mt-1 text-xs text-gray-500">
                   {task.contact && (
-                    <span className="mr-3">Contact: {task.contact.name}</span>
+                    <span className="mr-3">Contact: <RecordLink to="contacts" record={task.contact} /></span>
                   )}
                   {task.deal && (
-                    <span className="mr-3">Deal: {task.deal.title}</span>
+                    <span className="mr-3">Deal: <RecordLink to="deals" record={task.deal} /></span>
                   )}
                 </div>
               </div>

@@ -83,6 +83,7 @@ router.get('/', [
   query('status').optional().isIn([...STATUSES, 'active']),
   query('priority').optional().isIn(PRIORITIES),
   query('propertyId').optional().isUUID(),
+  query('contactId').optional().isUUID(), // who reported it, or the vendor
   query('search').optional().trim()
 ], handle('retrieve maintenance requests', async (req, res) => {
   const page = paging(req.query);
@@ -92,6 +93,10 @@ router.get('/', [
   else if (req.query.status) where.status = req.query.status;
   if (req.query.priority) where.priority = req.query.priority;
   if (req.query.propertyId) where.propertyId = req.query.propertyId;
+  if (req.query.contactId) {
+    // Under Op.and, because the search below uses Op.or for itself.
+    where[Op.and] = [{ [Op.or]: [{ requestedByContactId: req.query.contactId }, { vendorContactId: req.query.contactId }] }];
+  }
   if (req.query.search) {
     const like = contains(req.query.search);
     where[Op.or] = [

@@ -1,6 +1,7 @@
-import React, { forwardRef, memo, useMemo } from 'react';
+import React, { forwardRef, memo, useCallback, useMemo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { Link } from 'react-router-dom';
 import {
   BuildingOfficeIcon,
   UserIcon,
@@ -43,7 +44,8 @@ export const DealCardView = memo(forwardRef(({ deal, isDragging = false, style, 
       {/* Deal Title */}
       <div className="mb-3">
         <h4 className="font-medium text-gray-900 text-sm line-clamp-2">
-          {deal.title}
+          {/* Not draggable itself, or the browser would drag the link and not the card. */}
+          <Link to={`/deals/${deal.id}`} draggable={false} className="hover:text-blue-700 hover:underline">{deal.title}</Link>
         </h4>
         {deal.description && (
           <p className="text-xs text-gray-600 mt-1 line-clamp-2">
@@ -117,12 +119,21 @@ const DealCard = memo(({ deal }) => {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
   } = useSortable({
     id: deal.id,
+    // Not the default 'button': that would hide the link inside from screen readers.
+    attributes: { role: 'group' },
   });
+
+  // Naming the card as the handle keeps Enter on the link for the link.
+  const setRefs = useCallback((node) => {
+    setNodeRef(node);
+    setActivatorNodeRef(node);
+  }, [setNodeRef, setActivatorNodeRef]);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -130,7 +141,7 @@ const DealCard = memo(({ deal }) => {
     opacity: isDragging ? 0.5 : 1,
   };
 
-  return <DealCardView ref={setNodeRef} deal={deal} style={style} {...attributes} {...listeners} />;
+  return <DealCardView ref={setRefs} deal={deal} style={style} aria-label={deal.title} {...attributes} {...listeners} />;
 });
 
 DealCard.displayName = 'DealCard';

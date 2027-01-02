@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { CurrencyDollarIcon } from '@heroicons/react/24/outline';
+import RecordLink from '../common/RecordLink';
 import { DEAL_STAGE_LABELS, formatMoney } from '../../utils/format';
 
 const RecentDeals = ({ deals }) => {
@@ -26,8 +27,8 @@ const RecentDeals = ({ deals }) => {
           {deals.map((deal) => (
             <div key={deal.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
               <div className="flex-1">
-                <p className="text-sm font-medium text-gray-900">{deal.title}</p>
-                <p className="text-xs text-gray-500">{deal.contact?.name}</p>
+                <p className="text-sm font-medium text-gray-900"><RecordLink to="deals" record={deal} /></p>
+                <p className="text-xs text-gray-500"><RecordLink to="contacts" record={deal.contact} /></p>
               </div>
               <div className="text-right">
                 <p className="text-sm font-medium text-gray-900">
