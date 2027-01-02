@@ -42,10 +42,11 @@ const downloadRentRoll = (rows) => {
 };
 
 const FILTER_DEFAULTS = { view: 'leases', search: '', show: 'active' };
+const FILTER_CHOICES = { view: ['leases', 'rent-roll'], show: FILTERS.map(({ id }) => id) };
 
 /** The filters and results of the lease list. Lives in the page, so they survive a look at the rent roll. */
 const useLeaseList = (kept) => {
-  const [filter, setFilter] = useState(FILTERS.some(({ id }) => id === kept.show) ? kept.show : FILTER_DEFAULTS.show);
+  const [filter, setFilter] = useState(kept.show);
   const [search, setSearch] = useState(kept.search);
   const term = useDebounced(search);
   const { params } = FILTERS.find((candidate) => candidate.id === filter);
@@ -233,16 +234,16 @@ const RentRoll = ({ refreshKey }) => {
 
 const Leases = () => {
   const { ui } = usePermissions();
-  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const kept = useAddressFilters(FILTER_DEFAULTS, FILTER_CHOICES);
   const [tab, setTab] = useState(kept.view);
   const [dialog, setDialog] = useState(null); // { lease } to edit, {} for a new one
   const [rentRollKey, setRentRollKey] = useState(0);
   const list = useLeaseList(kept);
   useKeepInAddress({ view: tab, search: list.term, show: list.filter, page: list.page }, FILTER_DEFAULTS);
 
-  const saved = () => {
+  const saved = async () => {
+    await list.reload();
     setDialog(null);
-    list.reload();
     setRentRollKey((key) => key + 1);
   };
 
@@ -267,9 +268,9 @@ const Leases = () => {
         <button type="button" role="tab" aria-selected={tab === 'rent-roll'} className={tabClass(tab === 'rent-roll')} onClick={() => setTab('rent-roll')}>Rent roll</button>
       </div>
 
-      {tab === 'rent-roll'
-        ? <RentRoll refreshKey={rentRollKey} />
-        : <LeaseList list={list} canManage={ui.canManageLeases} canDelete={ui.canDeleteLeases} onEdit={(lease) => setDialog({ lease })} />}
+      {tab === 'leases'
+        ? <LeaseList list={list} canManage={ui.canManageLeases} canDelete={ui.canDeleteLeases} onEdit={(lease) => setDialog({ lease })} />
+        : <RentRoll refreshKey={rentRollKey} />}
 
       <LeaseFormModal isOpen={dialog !== null} lease={dialog?.lease || null} onClose={() => setDialog(null)} onSaved={saved} />
     </div>

@@ -145,12 +145,12 @@ const DealList = ({ filters, startPage, onFilters, onStageChange, onDeleted, onC
 
       <NewDealModal
         isOpen={editing !== null} editDeal={editing} onClose={() => setEditing(null)}
-        onSuccess={(saved) => {
+        onSuccess={async (saved) => {
+          await list.reload();
           if (saved && saved.stage !== editing.stage) onStageChange(saved, saved.stage);
           setEditing(null);
           setActionError('');
           onChanged();
-          list.reload();
         }}
       />
     </div>

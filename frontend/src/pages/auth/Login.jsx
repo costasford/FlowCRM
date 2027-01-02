@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import ThemeToggle from '../../components/common/ThemeToggle';
 import { tokenStorage } from '../../utils/tokenStorage';
+import { usePageTitle } from '../../hooks/usePageTitle';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -10,6 +11,8 @@ const Login = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [signedOutReason] = useState(tokenStorage.getSignedOutReason);
+
+  usePageTitle('Sign in');
 
   const { user, login, loading: authLoading } = useAuth();
 

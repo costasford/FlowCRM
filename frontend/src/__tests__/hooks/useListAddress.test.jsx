@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Contacts from '../../pages/Contacts';
 import Deals from '../../pages/Deals';
 import { BackLink } from '../../components/common/RecordPage';
@@ -87,5 +87,27 @@ describe('a list keeps its place', () => {
     renderAt(`/contacts?page=${page}`);
     await screen.findByText('Dana Whitfield');
     expect(shown(api.contactsAPI)).toEqual({ page: 1, limit: 20 });
+  });
+
+  test('a filter with no such option is ignored', async () => {
+    renderAt('/contacts?type=Tenant&search=dana');
+    await screen.findByText('Dana Whitfield');
+    expect(shown(api.contactsAPI)).toEqual({ page: 1, limit: 20, search: 'dana' });
+    await waitFor(() => expect(address()).toBe('/contacts?search=dana'));
+  });
+
+  test('does not write over an address the router has yet to draw', async () => {
+    window.history.replaceState(null, '', '/contacts');
+    render(<BrowserRouter><Address /><Contacts /></BrowserRouter>);
+    await screen.findByText('Dana Whitfield');
+    const choose = (value) => fireEvent.change(screen.getByLabelText('Filter by type'), { target: { value } });
+    choose('tenant');
+    await waitFor(() => expect(window.location.search).toBe('?type=tenant'));
+    await waitFor(() => expect(address()).toBe('/contacts?type=tenant'));
+    // What a click on a name does, before the router draws it.
+    window.history.pushState({ idx: 9, key: 'next' }, '', '/contacts/c1');
+    choose('owner');
+    await act(async () => {});
+    expect(window.location.pathname + window.location.search).toBe('/contacts/c1');
   });
 });

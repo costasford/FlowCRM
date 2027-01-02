@@ -11,10 +11,11 @@ import Timeline from '../components/activities/Timeline';
 import { ACTIVITY_TYPES } from '../components/activities/activityTypes';
 
 const FILTER_DEFAULTS = { search: '', type: '' };
+const FILTER_CHOICES = { type: Object.keys(ACTIVITY_TYPES) };
 
 const Activities = () => {
   const { ui } = usePermissions();
-  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const kept = useAddressFilters(FILTER_DEFAULTS, FILTER_CHOICES);
   const [searchText, setSearchText] = useState(kept.search);
   const [type, setType] = useState(kept.type);
   const [showForm, setShowForm] = useState(false);

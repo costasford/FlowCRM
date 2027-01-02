@@ -13,11 +13,12 @@ import Pagination from '../components/common/Pagination';
 import PropertyFormModal from '../components/properties/PropertyFormModal';
 
 const FILTER_DEFAULTS = { search: '', type: '' };
+const FILTER_CHOICES = { type: Object.keys(PROPERTY_TYPE_LABELS) };
 
 const Properties = () => {
   const { ui } = usePermissions();
   const location = useLocation();
-  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const kept = useAddressFilters(FILTER_DEFAULTS, FILTER_CHOICES);
   const [search, setSearch] = useState(kept.search);
   const [type, setType] = useState(kept.type);
   const [showForm, setShowForm] = useState(false);

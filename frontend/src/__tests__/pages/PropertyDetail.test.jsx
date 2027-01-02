@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import PropertyDetail from '../../pages/PropertyDetail';
 import * as api from '../../utils/api';
@@ -105,5 +105,25 @@ describe('Property page', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveValue('Olive Park');
+  });
+
+  test('a saved form waits for the refresh; if that fails, editing waits for a good one', async () => {
+    usePermissions.mockReturnValue({ ui: all });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    let refuse;
+    api.propertiesAPI.update.mockResolvedValue({ property });
+    api.propertiesAPI.getById.mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject({ response: { status: 500, data: {} } }); }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(api.propertiesAPI.getById).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await act(async () => refuse());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Grace Kim')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit 1A' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled());
   });
 });

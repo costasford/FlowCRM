@@ -33,7 +33,7 @@ const TaskSection = ({ filter, preset, hide }) => {
         </div>
       </ListSection>
       <TaskFormModal isOpen={dialog !== null} task={dialog?.task || null} preset={preset} onClose={() => setDialog(null)}
-        onSaved={() => { setDialog(null); setActionError(''); list.reload(); }} />
+        onSaved={async () => { await list.reload(); setDialog(null); setActionError(''); }} />
     </>
   );
 };

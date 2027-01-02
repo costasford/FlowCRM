@@ -162,7 +162,7 @@ const ContactPage = ({ id }) => {
         {(canEdit || canDelete) && (
           <div className="mt-4 sm:mt-0 flex gap-2 flex-none">
             {canEdit && (
-              <button type="button" className="btn-secondary inline-flex items-center" onClick={() => setEditing(true)}>
+              <button type="button" className="btn-secondary inline-flex items-center disabled:opacity-50" disabled={Boolean(loaded.error)} onClick={() => setEditing(true)}>
                 <PencilIcon className="h-4 w-4 mr-2" aria-hidden="true" />Edit
               </button>
             )}

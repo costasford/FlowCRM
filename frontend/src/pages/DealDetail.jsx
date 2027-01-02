@@ -86,7 +86,7 @@ const DealPage = ({ id }) => {
         {(ui.canEditDeals || ui.canDeleteDeals) && (
           <div className="mt-4 sm:mt-0 flex gap-2 flex-none">
             {ui.canEditDeals && (
-              <button type="button" className="btn-secondary inline-flex items-center disabled:opacity-50" disabled={savingStage !== null} onClick={() => setEditing(true)}>
+              <button type="button" className="btn-secondary inline-flex items-center disabled:opacity-50" disabled={savingStage !== null || Boolean(loaded.error)} onClick={() => setEditing(true)}>
                 <PencilIcon className="h-4 w-4 mr-2" aria-hidden="true" />Edit
               </button>
             )}
@@ -100,7 +100,8 @@ const DealPage = ({ id }) => {
       </div>
 
       <ActionError>{actionError}</ActionError>
-      <LeasePrompt deal={justLeased ? deal : null} onClose={() => setJustLeased(false)} />
+      {/* Filled in from the deal, so it waits while the deal may be out of date. */}
+      <LeasePrompt deal={justLeased && !loaded.error ? deal : null} onClose={() => setJustLeased(false)} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <Section id="details" title="Details">

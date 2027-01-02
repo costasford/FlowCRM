@@ -111,7 +111,7 @@ const PropertyDetail = () => {
         {(ui.canManageProperties || ui.canDeleteProperties) && (
           <div className="mt-4 sm:mt-0 flex gap-2 flex-none">
             {ui.canManageProperties && (
-              <button type="button" className="btn-secondary inline-flex items-center" onClick={() => setDialog({ kind: 'property' })}>
+              <button type="button" className="btn-secondary inline-flex items-center disabled:opacity-50" disabled={Boolean(loaded.error)} onClick={() => setDialog({ kind: 'property' })}>
                 <PencilIcon className="h-4 w-4 mr-2" aria-hidden="true" />Edit
               </button>
             )}
@@ -197,7 +197,7 @@ const PropertyDetail = () => {
                         {ui.canManageUnits && (
                           <>
                             <button type="button" className="text-gray-500 hover:text-gray-700 mr-2 align-middle" aria-label={`Edit ${unit.label}`}
-                              onClick={() => setDialog({ kind: 'unit', unit })}><PencilIcon className="h-4 w-4" aria-hidden="true" /></button>
+                              disabled={Boolean(loaded.error)} onClick={() => setDialog({ kind: 'unit', unit })}><PencilIcon className="h-4 w-4" aria-hidden="true" /></button>
                             <button type="button" className="text-gray-500 hover:text-red-700 align-middle" aria-label={`Remove ${unit.label}`}
                               onClick={() => removeUnit(unit)}><TrashIcon className="h-4 w-4" aria-hidden="true" /></button>
                           </>

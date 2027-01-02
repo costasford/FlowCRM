@@ -44,10 +44,11 @@ const emptyMessage = ({ searching, status, mine }) => {
 };
 
 const FILTER_DEFAULTS = { search: '', status: 'active', owner: 'everyone' };
+const FILTER_CHOICES = { status: STATUS_FILTERS.map(({ id }) => id), owner: OWNER_FILTERS.map(({ id }) => id) };
 
 const Tasks = () => {
   const { ui, userId } = usePermissions();
-  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const kept = useAddressFilters(FILTER_DEFAULTS, FILTER_CHOICES);
   const [searchText, setSearchText] = useState(kept.search);
   const [status, setStatus] = useState(kept.status);
   const [owner, setOwner] = useState(kept.owner);
@@ -105,7 +106,7 @@ const Tasks = () => {
       )}
 
       <TaskFormModal isOpen={dialog !== null} task={dialog?.task || null}
-        onClose={() => setDialog(null)} onSaved={() => { setDialog(null); list.reload(); }} />
+        onClose={() => setDialog(null)} onSaved={async () => { await list.reload(); setDialog(null); }} />
     </div>
   );
 };

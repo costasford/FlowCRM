@@ -16,16 +16,21 @@ export const useRecord = (fetchRecord, id, { key }) => {
   const [record, setRecord] = useState(null);
   const [failure, setFailure] = useState(null); // { error, missing }
   const latest = useRef(0);
+  const hasRecord = useRef(false);
 
   const reload = useCallback(async () => {
     // Answers can arrive out of order; only the newest request counts.
     latest.current += 1;
     const ticket = latest.current;
-    setFailure(null);
+    // Beside a record the failure stays until it is made good, because until
+    // then the record may be out of date.
+    if (!hasRecord.current) setFailure(null);
     try {
       const fresh = (await fetchRecord(id))[key];
       if (ticket !== latest.current) return null;
+      hasRecord.current = true;
       setRecord(fresh);
+      setFailure(null);
       return fresh;
     } catch (error) {
       if (ticket !== latest.current) return null;

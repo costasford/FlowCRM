@@ -52,7 +52,7 @@ const RequestFormModal = ({ isOpen, onClose, onSaved, request = null }) => {
   const submit = async () => {
     if (request) await maintenanceAPI.update(request.id, form);
     else await maintenanceAPI.create(form);
-    onSaved();
+    await onSaved();
   };
 
   return (
@@ -89,11 +89,12 @@ const FILTERS = [
 ];
 
 const FILTER_DEFAULTS = { search: '', status: 'active' };
+const FILTER_CHOICES = { status: FILTERS.map(({ id }) => id) };
 
 const Maintenance = () => {
   const { ui, hasPermission } = usePermissions();
   const canCreate = hasPermission('maintenance.create');
-  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const kept = useAddressFilters(FILTER_DEFAULTS, FILTER_CHOICES);
   const [filter, setFilter] = useState(kept.status);
   const [search, setSearch] = useState(kept.search);
   const [actionError, setActionError] = useState('');
@@ -217,7 +218,7 @@ const Maintenance = () => {
       {!list.error && <Pagination pagination={list.pagination} onPage={list.setPage} noun={['request', 'requests']} />}
 
       <RequestFormModal isOpen={dialog !== null} request={dialog?.request || null} onClose={() => setDialog(null)}
-        onSaved={() => { setDialog(null); setActionError(''); list.reload(); }} />
+        onSaved={async () => { await list.reload(); setDialog(null); setActionError(''); }} />
     </div>
   );
 };

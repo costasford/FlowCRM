@@ -6,7 +6,7 @@ import NewDealModal from '../components/deals/NewDealModal';
 import LeasePrompt from '../components/deals/LeasePrompt';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
-import { DEAL_FILTER_DEFAULTS } from '../components/deals/dealFilters';
+import { DEAL_FILTER_CHOICES, DEAL_FILTER_DEFAULTS } from '../components/deals/dealFilters';
 
 const VIEWS = [
   { id: 'board', label: 'Board view', icon: Squares2X2Icon },
@@ -15,8 +15,8 @@ const VIEWS = [
 
 const Deals = () => {
   const { ui } = usePermissions();
-  const kept = useAddressFilters(DEAL_FILTER_DEFAULTS);
-  const [view, setView] = useState(kept.view === 'list' ? 'list' : 'board');
+  const kept = useAddressFilters(DEAL_FILTER_DEFAULTS, DEAL_FILTER_CHOICES);
+  const [view, setView] = useState(kept.view);
   const [filters, setFilters] = useState({ search: kept.search, stage: kept.stage });
   const [startPage, setStartPage] = useState(kept.page); // where the list opens
   const [showNewDeal, setShowNewDeal] = useState(false);

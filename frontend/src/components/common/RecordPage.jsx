@@ -34,11 +34,15 @@ export const RecordFallback = ({ loaded, label, back }) => (
   ) : <Spinner label={label} />
 );
 
-/** Says so when a record already on the page could not be read again. */
+/**
+ * Says so when a record already on the page could not be read again. Pages also
+ * turn off their Edit buttons then: a form filled with old values would undo
+ * newer ones when it is saved.
+ */
 export const StaleNotice = ({ loaded }) => (
   loaded.error ? (
     <div role="alert" className="bg-yellow-50 border border-yellow-200 text-yellow-900 px-4 py-3 rounded-lg text-sm">
-      The latest details could not be loaded, so this page may be out of date.{' '}
+      The latest details could not be loaded, so this page may be out of date. Anything you saved is kept.{' '}
       <button type="button" className="font-medium underline" onClick={loaded.reload}>Try again</button>
     </div>
   ) : null

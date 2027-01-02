@@ -14,10 +14,11 @@ import { ActionError } from '../components/common/RecordPage';
 import ContactFormModal from '../components/contacts/ContactFormModal';
 
 const FILTER_DEFAULTS = { search: '', type: '' };
+const FILTER_CHOICES = { type: Object.keys(CONTACT_TYPE_LABELS) };
 
 const Contacts = () => {
   const { ui, canEditRecord } = usePermissions();
-  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const kept = useAddressFilters(FILTER_DEFAULTS, FILTER_CHOICES);
   const [search, setSearch] = useState(kept.search);
   const [type, setType] = useState(kept.type);
   const [actionError, setActionError] = useState('');
@@ -31,10 +32,10 @@ const Contacts = () => {
   const canEdit = (contact) => canEditRecord('contacts', contact);
   const canDelete = (contact) => ui.canDeleteContacts && canEdit(contact);
 
-  const saved = () => {
+  const saved = async () => {
+    await list.reload();
     setDialog(null);
     setActionError('');
-    list.reload();
   };
 
   const remove = async (contact) => {

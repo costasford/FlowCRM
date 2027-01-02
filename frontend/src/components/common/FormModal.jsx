@@ -5,13 +5,15 @@ import { errorMessage } from '../../utils/format';
 /**
  * A modal holding one form. `onSubmit` is an async function; while it runs the
  * buttons are disabled, and if it throws, the reason is shown above the form
- * and the modal stays open so nothing typed is lost.
+ * and the modal stays open so nothing typed is lost. It cannot be closed while
+ * saving, because whoever opened it closes it once the save is done.
  */
 const FormModal = ({ isOpen, onClose, title, onSubmit, submitLabel = 'Save', size = 'lg', children }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const close = () => {
+    if (saving) return;
     setError('');
     onClose();
   };

@@ -224,7 +224,12 @@ describe('Contact page', () => {
     let answer;
     api.contactsAPI.getById.mockReturnValue(new Promise((resolve) => { answer = () => resolve({ contact: { ...grace, notes: 'Has a cat' } }); }));
     fireEvent.click(screen.getByRole('button', { name: 'Save contact' }));
-    expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
+    await waitFor(() => expect(api.contactsAPI.getById).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+    // Closing it now would leave it to close whatever is open when the answer comes.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     await act(async () => answer());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -241,6 +246,35 @@ describe('Contact page', () => {
     fireEvent.click(form.getByRole('button', { name: 'Create deal' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryAllByText(/is marked Leased/)).toHaveLength(canManageLeases ? 1 : 0);
+  });
+
+  test('after a save whose refresh fails, editing waits for a good one', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    api.contactsAPI.getById.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save contact' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Anything you saved is kept.');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('an edited task reopens with its new values, however slow the list is', async () => {
+    const task = { id: 't1', title: 'Send the lease', status: 'pending', priority: 'medium', dueDate: '2027-02-01', assignedUserId: 'u1' };
+    api.tasksAPI.getAll.mockResolvedValue(answer('tasks', [task]));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Send the lease' }));
+    let reply;
+    api.tasksAPI.getAll.mockReturnValue(new Promise((resolve) => { reply = () => resolve(answer('tasks', [{ ...task, title: 'Send the addendum' }])); }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(api.tasksAPI.getAll).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await act(async () => reply());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Edit Send the addendum' })).toBeInTheDocument();
   });
 
   test('the tab carries their name while the page is open', async () => {

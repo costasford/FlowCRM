@@ -114,6 +114,36 @@ describe('Deal page', () => {
     expect(JSON.parse(screen.getByTestId('lease-preset').textContent)).toMatchObject({ unitId: 'u2', rentAmount: '2500.00' });
   });
 
+  test('a lease is not offered from an outdated deal', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const moved = { stage: 'leased', status: 'won', unitId: 'u2', unit: { id: 'u2', label: '4B', marketRent: '2500.00' } };
+    api.dealsAPI.update.mockResolvedValue({ deal: deal(moved) });
+    api.dealsAPI.getById.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save deal' }));
+    await screen.findByText(/may be out of date/);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByText(/is marked Leased/)).not.toBeInTheDocument();
+    serve(moved);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create lease' }));
+    expect(JSON.parse(screen.getByTestId('lease-preset').textContent)).toMatchObject({ unitId: 'u2', rentAmount: '2500.00' });
+  });
+
+  test('a refresh while the form is open does not undo what was typed', async () => {
+    renderPage();
+    await stage();
+    let answer;
+    api.dealsAPI.getById.mockReturnValue(new Promise((resolve) => { answer = () => resolve({ deal: deal({ description: 'Has a dog' }) }); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const title = screen.getByLabelText(/Title/);
+    fireEvent.change(title, { target: { value: 'Typed meanwhile' } });
+    await act(async () => { fireEvent.change(await stage(), { target: { value: 'showing' } }); });
+    await act(async () => answer());
+    expect(screen.getByText('Has a dog', { selector: 'span' })).toBeInTheDocument();
+    expect(title).toHaveValue('Typed meanwhile');
+  });
+
   test('a deleted prospect is not offered as the tenant', async () => {
     const gone = { contact: { id: 'c1', name: 'Dana Whitfield', isActive: false } };
     serve(gone);

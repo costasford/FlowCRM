@@ -47,7 +47,7 @@ const TaskFormModal = ({ isOpen, onClose, onSaved, task = null, preset = null })
     if (canAssign) data.assignedUserId = assignedUserId;
     if (task) await tasksAPI.update(task.id, data);
     else await tasksAPI.create(preset?.dealId ? { ...data, dealId: preset.dealId } : data);
-    onSaved();
+    await onSaved();
   };
 
   // The current assignee may be missing from the list, e.g. after being
