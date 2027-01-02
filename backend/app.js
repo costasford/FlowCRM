@@ -51,7 +51,7 @@ app.use(cors({
 }));
 
 app.use('/api/', apiLimit);
-app.use(['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password'], signInLimit);
+app.use(['/api/auth/login', '/api/auth/forgot-password', '/api/auth/reset-password'], signInLimit);
 
 // Logging (quiet under test)
 if (process.env.NODE_ENV !== 'test') {

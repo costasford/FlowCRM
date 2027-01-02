@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import ThemeToggle from '../../components/common/ThemeToggle';
 import { tokenStorage } from '../../utils/tokenStorage';
@@ -151,14 +151,9 @@ const Login = () => {
             </button>
           </div>
 
-          <div className="text-center space-y-2">
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Don't have an account?{' '}
-              <Link to="/signup" className="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500">
-                Sign up here
-              </Link>
-            </p>
-          </div>
+          <p className="text-center text-sm text-gray-600 dark:text-gray-400">
+            Need an account? Ask your FlowCRM admin to add you.
+          </p>
         </form>
       </div>
     </div>

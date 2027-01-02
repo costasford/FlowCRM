@@ -64,26 +64,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (userData) => {
-    try {
-      const response = await authAPI.register(userData);
-      const { token, user: newUser } = response;
-      
-      // Store token in localStorage
-      tokenStorage.setToken(token);
-      tokenStorage.clearSignedOutReason();
-      setUser(newUser);
-      
-      return { success: true };
-    } catch (error) {
-      console.error('Registration failed:', error);
-      return { 
-        success: false, 
-        error: errorMessage(error, 'Registration failed. Please try again.') 
-      };
-    }
-  };
-
   const logout = async () => {
     tokenStorage.removeToken();
     tokenStorage.clearSignedOutReason();
@@ -104,7 +84,6 @@ export const AuthProvider = ({ children }) => {
     user,
     login,
     logout,
-    register,
     updateUser,
     resumeSession,
     startError,

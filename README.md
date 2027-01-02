@@ -102,7 +102,7 @@ The public demo login is an agent, so the demo lets you look at the portfolio an
 4. **Access the Application**
    - Frontend: http://localhost:5173
    - Backend API: http://localhost:3001
-   - Register a new account or use existing credentials
+   - Sign in with the demo login, or make an admin with `npm run create-admin` in `backend/`
 
 ## Production Deployment
 
@@ -132,10 +132,12 @@ git pull && docker compose up -d --build
 
 ### Authentication Endpoints
 - `POST /api/auth/login` - User authentication
-- `POST /api/auth/register` - User registration  
 - `GET /api/users/me` - Get current user profile
 
 ### Accounts
+
+There is no public sign-up. `npm run create-admin` makes the first admin, who adds everyone else on the Team page.
+
 - `PUT /api/users/:id` - Update yourself (a new email or password needs `currentPassword`), or anyone as an admin
 - `GET /api/users`, `POST /api/users`, `PUT /api/users/:id/deactivate`, `PUT /api/users/:id/activate` - Team management
 

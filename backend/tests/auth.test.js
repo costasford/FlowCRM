@@ -5,39 +5,17 @@ const { api, db, PASSWORD, resetDatabase, createUser, expectNoSecrets, closeData
 beforeEach(resetDatabase);
 afterAll(closeDatabase);
 
-describe('POST /api/auth/register', () => {
-  const details = { name: 'New Person', email: 'new@example.test', password: 'a-long-enough-password' };
-
-  test('creates an agent and never returns secrets', async () => {
-    const res = await api().post('/api/auth/register').send(details);
-
-    expect(res.status).toBe(201);
-    expect(res.body.user.role).toBe('agent');
-    expect(res.body.token).toEqual(expect.any(String));
-    expectNoSecrets(res.body);
-  });
-
-  test('ignores a role in the request: nobody can sign up as admin', async () => {
-    const res = await api().post('/api/auth/register').send({ ...details, role: 'admin' });
-
-    expect(res.status).toBe(201);
-    expect(res.body.user.role).toBe('agent');
-    const stored = await db.User.findOne({ where: { email: details.email } });
-    expect(stored.role).toBe('agent');
-  });
-
-  test('rejects a password shorter than 8 characters', async () => {
-    const res = await api().post('/api/auth/register').send({ ...details, password: 'short' });
-
-    expect(res.status).toBe(400);
-    expect(await db.User.count()).toBe(0);
-  });
-
-  test('rejects an email that is already registered', async () => {
-    await api().post('/api/auth/register').send(details);
-    const res = await api().post('/api/auth/register').send(details);
-
-    expect(res.status).toBe(409);
+describe('public sign-up', () => {
+  test('does not exist: nobody can make their own account', async () => {
+    const details = { name: 'New Person', email: 'new@example.test', password: 'a-long-enough-password' };
+    for (const path of ['register', 'signup']) {
+      expect((await api().post(`/api/auth/${path}`).send(details)).status).toBe(404);
+    }
+    // Adding people through the team list needs an admin, signed in.
+    expect((await api().post('/api/users').send(details)).status).toBe(401);
+    const { auth } = await createUser({ role: 'agent' });
+    expect((await api().post('/api/users').set(auth).send(details)).status).toBe(403);
+    expect(await db.User.count({ where: { email: details.email } })).toBe(0);
   });
 });
 

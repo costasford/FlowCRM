@@ -116,7 +116,7 @@ describe('the rules for changing your own account', () => {
     const spaces = ' '.repeat(10);
     expect((await update(team.agent, team.agent.user.id, { password: spaces, currentPassword: PASSWORD })).status).toBe(400);
     expect((await update(team.admin, team.agent.user.id, { password: spaces })).status).toBe(400);
-    expect((await api().post('/api/auth/register').send({ name: 'S', email: 's@example.test', password: spaces })).status).toBe(400);
+    expect((await api().post('/api/users').set(team.admin.auth).send({ name: 'S', email: 's@example.test', role: 'agent', password: spaces })).status).toBe(400);
   });
 });
 

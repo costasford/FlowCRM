@@ -9,7 +9,6 @@ const mockAPI = {
 
 export const authAPI = {
   login: jest.fn(() => Promise.resolve({ token: 'token', user: {} })),
-  register: jest.fn(() => Promise.resolve({ token: 'token', user: {} })),
   getCurrentUser: jest.fn(() => Promise.resolve({ user: {} })),
 };
 

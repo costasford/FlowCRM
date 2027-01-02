@@ -5,7 +5,6 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { PageErrorBoundary } from './components/common/ErrorBoundary';
 import Layout from './components/layout/Layout';
 import Login from './pages/auth/Login';
-import SignUp from './pages/auth/SignUp';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import Properties from './pages/Properties';
@@ -28,7 +27,6 @@ function App() {
           <Routes>
             {/* Public routes */}
             <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<SignUp />} />
             
             {/* Protected routes */}
             <Route path="/" element={

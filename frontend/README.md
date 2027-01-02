@@ -6,7 +6,7 @@ Modern React frontend for the FlowCRM property management system.
 
 **[https://costasford.com/FlowCRM](https://costasford.com/FlowCRM)**
 
-This is a **production-ready CRM application** with real backend authentication. Click "Try Demo Account" for an instant pre-seeded login, or register a new account to start from scratch.
+This is a **production-ready CRM application** with real backend authentication. Click "Try Demo Account" for an instant pre-seeded login. There is no public sign-up; an admin adds people on the Team page.
 
 ## 🛠️ Technology Stack
 
