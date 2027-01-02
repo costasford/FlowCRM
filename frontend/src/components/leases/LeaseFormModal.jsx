@@ -63,7 +63,7 @@ const LeaseFormModal = ({ isOpen, onClose, onSaved, lease = null, preset = null 
   const submit = async () => {
     if (editing) await leasesAPI.update(lease.id, form);
     else await leasesAPI.create(form);
-    onSaved();
+    await onSaved();
   };
 
   return (

@@ -3,20 +3,25 @@ import { PlusIcon, MagnifyingGlassIcon, ClockIcon } from '@heroicons/react/24/ou
 import { activitiesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
 import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
 import Pagination from '../components/common/Pagination';
 import ActivityFormModal from '../components/activities/ActivityFormModal';
 import Timeline from '../components/activities/Timeline';
 import { ACTIVITY_TYPES } from '../components/activities/activityTypes';
 
+const FILTER_DEFAULTS = { search: '', type: '' };
+
 const Activities = () => {
   const { ui } = usePermissions();
-  const [searchText, setSearchText] = useState('');
-  const [type, setType] = useState('');
+  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const [searchText, setSearchText] = useState(kept.search);
+  const [type, setType] = useState(kept.type);
   const [showForm, setShowForm] = useState(false);
 
   const search = useDebounced(searchText);
-  const list = usePagedList(activitiesAPI.getAll, { search, type }, { key: 'activities' });
+  const list = usePagedList(activitiesAPI.getAll, { search, type }, { key: 'activities', startPage: kept.page });
+  useKeepInAddress({ search, type, page: list.page }, FILTER_DEFAULTS);
   const filtered = Boolean(search.trim() || type);
 
   // What was just logged is the newest, so it is on the first page.

@@ -4,12 +4,14 @@ import { PlusIcon, PencilIcon, TrashIcon, HomeModernIcon } from '@heroicons/reac
 import { propertiesAPI, unitsAPI, leasesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { useRecord } from '../hooks/useRecord';
+import { useReturnAddress } from '../hooks/useListAddress';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { formatAddress, formatDate, formatMoney, daysUntil, errorMessage, PROPERTY_TYPE_LABELS, PRIORITY_LABELS, MAINTENANCE_STATUS_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { PROPERTY_TONES, PRIORITY_TONES, MAINTENANCE_TONES } from '../utils/tones';
 import { EmptyState, OccupancyBar } from '../components/common/Loading';
 import RecordLink from '../components/common/RecordLink';
-import { ActionError, BackLink, RecordFallback } from '../components/common/RecordPage';
+import { ActionError, BackLink, RecordFallback, StaleNotice } from '../components/common/RecordPage';
 import PropertyFormModal from '../components/properties/PropertyFormModal';
 import UnitFormModal from '../components/properties/UnitFormModal';
 import LeaseFormModal from '../components/leases/LeaseFormModal';
@@ -40,11 +42,15 @@ const PropertyDetail = () => {
   const [actionError, setActionError] = useState('');
   // Which dialog is open: { kind: 'property' | 'unit' | 'lease', unit?, lease? }
   const [dialog, setDialog] = useState(null);
+  const listAddress = useReturnAddress('/properties');
+  usePageTitle(property?.name);
 
-  const saved = () => {
+  // The form stays busy until the page is up to date, so that opening it again
+  // cannot bring back old values.
+  const saved = async () => {
+    await load();
     setDialog(null);
     setActionError('');
-    load();
   };
 
   // Run an action that changes something, and show why if it is refused.
@@ -73,11 +79,11 @@ const PropertyDetail = () => {
 
   const removeProperty = () => attempt(`Delete ${property.name}? Its units and history are hidden along with it.`, async () => {
     await propertiesAPI.delete(property.id);
-    navigate('/properties');
+    navigate(listAddress);
   });
 
   const back = <BackLink to="/properties">All properties</BackLink>;
-  if (loaded.error || !property) return <RecordFallback loaded={loaded} label="Loading property" back={back} />;
+  if (loaded.missing || !property) return <RecordFallback loaded={loaded} label="Loading property" back={back} />;
 
   const { stats, units } = property;
   const residential = property.type !== 'commercial';
@@ -85,6 +91,7 @@ const PropertyDetail = () => {
   return (
     <div className="space-y-6">
       {back}
+      <StaleNotice loaded={loaded} />
 
       <div className="sm:flex sm:items-start sm:justify-between gap-4">
         <div>

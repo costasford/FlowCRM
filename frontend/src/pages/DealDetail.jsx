@@ -4,11 +4,13 @@ import { PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { dealsAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { useRecord } from '../hooks/useRecord';
+import { useReturnAddress } from '../hooks/useListAddress';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { formatDate, formatMoney, daysUntil, errorMessage, PRIORITY_LABELS } from '../utils/format';
 import { PRIORITY_TONES } from '../utils/tones';
 import Badge from '../components/common/Badge';
 import RecordLink from '../components/common/RecordLink';
-import { ActionError, BackLink, Detail, RecordFallback, Section } from '../components/common/RecordPage';
+import { ActionError, BackLink, Detail, RecordFallback, Section, StaleNotice } from '../components/common/RecordPage';
 import ActivitySection from '../components/activities/ActivitySection';
 import LeasePrompt from '../components/deals/LeasePrompt';
 import NewDealModal from '../components/deals/NewDealModal';
@@ -24,9 +26,11 @@ const DealPage = ({ id }) => {
   const [savingStage, setSavingStage] = useState(null); // the stage being saved
   const [justLeased, setJustLeased] = useState(false);
   const [actionError, setActionError] = useState('');
+  const listAddress = useReturnAddress('/deals');
+  usePageTitle(deal?.title);
 
   const back = <BackLink to="/deals">Leasing pipeline</BackLink>;
-  if (loaded.error || !deal) return <RecordFallback loaded={loaded} label="Loading deal" back={back} />;
+  if (loaded.missing || !deal) return <RecordFallback loaded={loaded} label="Loading deal" back={back} />;
 
   // A deal that reaches Leased, by the stage list or the form, needs a lease.
   const noteStage = (stage) => {
@@ -52,15 +56,13 @@ const DealPage = ({ id }) => {
     setActionError('');
     try {
       await dealsAPI.delete(deal.id);
-      navigate('/deals');
+      navigate(listAddress);
     } catch (error) {
       setActionError(errorMessage(error));
     }
   };
 
-  // A deleted contact has no page to lead to.
   const { contact } = deal;
-  const prospect = contact && (contact.isActive === false ? `${contact.name} (deleted)` : <RecordLink to="contacts" record={contact} />);
   const late = deal.status === 'open' && deal.closeDate && daysUntil(deal.closeDate) < 0;
   const preset = {
     dealId: deal.id, dealTitle: deal.title,
@@ -70,6 +72,7 @@ const DealPage = ({ id }) => {
   return (
     <div className="space-y-6">
       {back}
+      <StaleNotice loaded={loaded} />
 
       <div className="sm:flex sm:items-start sm:justify-between gap-4">
         <div className="min-w-0">
@@ -105,13 +108,13 @@ const DealPage = ({ id }) => {
             <Detail label="Prospect">
               {contact && (
                 <>
-                  {prospect}
+                  <RecordLink to="contacts" record={contact} />
                   {contact.email && <div className="text-gray-600">{contact.email}</div>}
                   {contact.phone && <div className="text-gray-600">{contact.phone}</div>}
                 </>
               )}
             </Detail>
-            <Detail label="Property"><RecordLink to="properties" record={deal.property} /></Detail>
+            <Detail label="Property">{deal.property && <RecordLink to="properties" record={deal.property} />}</Detail>
             <Detail label="Unit">{deal.unit && `${deal.unit.label}${deal.unit.marketRent ? ` · ${formatMoney(deal.unit.marketRent)}/mo asking` : ''}`}</Detail>
             <Detail label="Value">{formatMoney(deal.value)}</Detail>
             {deal.status === 'open' && <Detail label="Chance of leasing">{deal.probability === null ? '' : `${deal.probability}%`}</Detail>}
@@ -127,11 +130,12 @@ const DealPage = ({ id }) => {
       </div>
 
       <NewDealModal isOpen={editing} editDeal={deal} onClose={() => setEditing(false)}
-        onSuccess={(saved) => {
+        onSuccess={async (saved) => {
+          // First the fresh deal, so that a lease offer is filled in from it.
+          await loaded.reload();
           setEditing(false);
           setActionError('');
           if (saved) noteStage(saved.stage);
-          loaded.reload();
         }} />
     </div>
   );

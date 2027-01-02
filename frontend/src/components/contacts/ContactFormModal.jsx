@@ -6,21 +6,24 @@ import Field from '../common/Field';
 
 const EMPTY = { name: '', email: '', phone: '', type: 'prospect', companyName: '', position: '', notes: '' };
 
-/** Add a contact, or edit `contact`. */
+/** Add a contact, or edit `contact`. The form stays busy until `onSaved` is done. */
 const ContactFormModal = ({ isOpen, onClose, onSaved, contact = null }) => {
   const [form, setForm] = useState(EMPTY);
 
   useEffect(() => {
     if (!isOpen) return;
     setForm(contact ? Object.fromEntries(Object.keys(EMPTY).map((key) => [key, contact[key] ?? ''])) : EMPTY);
-  }, [isOpen, contact]);
+    // By id: a page may read its contact again while this is open, and that must
+    // not undo what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, contact?.id]);
 
   const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
   const submit = async () => {
     if (contact) await contactsAPI.update(contact.id, form);
     else await contactsAPI.create(form);
-    onSaved();
+    await onSaved();
   };
 
   return (

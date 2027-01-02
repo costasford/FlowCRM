@@ -3,6 +3,7 @@ import { PlusIcon, MagnifyingGlassIcon, ClipboardDocumentListIcon } from '@heroi
 import { tasksAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
 import { Spinner, LoadError, EmptyState } from '../components/common/Loading';
 import Pagination from '../components/common/Pagination';
 import TaskFormModal from '../components/tasks/TaskFormModal';
@@ -42,17 +43,21 @@ const emptyMessage = ({ searching, status, mine }) => {
     : { title: 'No tasks yet', text: 'Tasks appear here as they are added.' };
 };
 
+const FILTER_DEFAULTS = { search: '', status: 'active', owner: 'everyone' };
+
 const Tasks = () => {
   const { ui, userId } = usePermissions();
-  const [searchText, setSearchText] = useState('');
-  const [status, setStatus] = useState('active');
-  const [owner, setOwner] = useState('everyone');
+  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const [searchText, setSearchText] = useState(kept.search);
+  const [status, setStatus] = useState(kept.status);
+  const [owner, setOwner] = useState(kept.owner);
   const [actionError, setActionError] = useState('');
   const [dialog, setDialog] = useState(null); // { task } to edit, {} for a new one
 
   const search = useDebounced(searchText);
   const mine = owner === 'mine';
-  const list = usePagedList(tasksAPI.getAll, { search, status, assignedUserId: mine ? userId : '' }, { key: 'tasks' });
+  const list = usePagedList(tasksAPI.getAll, { search, status, assignedUserId: mine ? userId : '' }, { key: 'tasks', startPage: kept.page });
+  useKeepInAddress({ search, status, owner, page: list.page }, FILTER_DEFAULTS);
 
   const empty = emptyMessage({ searching: Boolean(search.trim()), status, mine });
 

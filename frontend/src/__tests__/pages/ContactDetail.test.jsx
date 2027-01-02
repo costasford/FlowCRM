@@ -88,7 +88,7 @@ describe('Contact page', () => {
     const deals = await section('Deals');
     expect(deals.getByRole('link', { name: 'Grace at 4B' })).toHaveAttribute('href', '/deals/d1');
     expect(deals.getByText('Showing')).toBeInTheDocument();
-    expect((await section('Maintenance')).getByText(/reported Dec 20, 2026/)).toBeInTheDocument();
+    expect((await section('Maintenance')).getByText(/reported by them · opened Dec 20, 2026/)).toBeInTheDocument();
   });
 
   test('one list that fails can be retried and leaves the rest of the page alone', async () => {
@@ -198,5 +198,57 @@ describe('Contact page', () => {
     await act(async () => arrive({ contact: { ...grace, id: 'c2', name: 'Pat Pipes' } }));
     expect(screen.getByRole('heading', { name: 'Pat Pipes' })).toBeInTheDocument();
     expect(screen.queryByText('Send the forms')).not.toBeInTheDocument();
+  });
+
+  test('a refresh while the form is open does not undo what was typed', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Log activity' }));
+    const activity = within(screen.getByRole('dialog'));
+    fireEvent.change(activity.getByLabelText(/Summary/), { target: { value: 'Rang her' } });
+    let answer;
+    api.contactsAPI.getById.mockReturnValue(new Promise((resolve) => { answer = () => resolve({ contact: { ...grace, lastContacted: '2027-01-01T18:00:00Z' } }); }));
+    fireEvent.click(activity.getByRole('button', { name: 'Log activity' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const notes = within(screen.getByRole('dialog')).getByLabelText('Notes');
+    fireEvent.change(notes, { target: { value: 'Typed meanwhile' } });
+    await act(async () => answer());
+    expect(screen.queryByText('Not recorded')).not.toBeInTheDocument();
+    expect(notes).toHaveValue('Typed meanwhile');
+  });
+
+  test('a saved form stays open until the page has the new details', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    let answer;
+    api.contactsAPI.getById.mockReturnValue(new Promise((resolve) => { answer = () => resolve({ contact: { ...grace, notes: 'Has a cat' } }); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save contact' }));
+    expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(within(screen.getByRole('dialog')).getByLabelText('Notes')).toHaveValue('Has a cat');
+  });
+
+  test.each([[true], [false]])('a deal added as Leased offers a lease to those who may write one: %s', async (canManageLeases) => {
+    allow({ canManageLeases });
+    api.dealsAPI.create.mockResolvedValue({ deal: { id: 'd9', title: 'Grace at 4B', stage: 'leased', contact: grace } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'New deal' }));
+    const form = within(screen.getByRole('dialog'));
+    fireEvent.change(form.getByLabelText(/Title/), { target: { value: 'Grace at 4B' } });
+    fireEvent.click(form.getByRole('button', { name: 'Create deal' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryAllByText(/is marked Leased/)).toHaveLength(canManageLeases ? 1 : 0);
+  });
+
+  test('the tab carries their name while the page is open', async () => {
+    document.title = 'Contacts · FlowCRM';
+    const { unmount } = renderPage();
+    await screen.findByRole('heading', { name: 'Grace Kim' });
+    expect(document.title).toBe('Grace Kim · FlowCRM');
+    unmount();
+    expect(document.title).toBe('Contacts · FlowCRM');
   });
 });

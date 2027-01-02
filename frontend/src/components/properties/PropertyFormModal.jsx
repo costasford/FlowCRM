@@ -14,13 +14,16 @@ const PropertyFormModal = ({ isOpen, onClose, onSaved, property = null }) => {
     setForm(property
       ? Object.fromEntries(Object.keys(EMPTY).map((key) => [key, property[key] ?? '']))
       : EMPTY);
-  }, [isOpen, property]);
+    // By id: the page may read its property again while this is open, and that
+    // must not undo what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, property?.id]);
 
   const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
   const submit = async () => {
     const saved = property ? await propertiesAPI.update(property.id, form) : await propertiesAPI.create(form);
-    onSaved(saved.property);
+    await onSaved(saved.property);
   };
 
   return (

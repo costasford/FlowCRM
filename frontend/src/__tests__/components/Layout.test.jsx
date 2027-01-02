@@ -120,4 +120,15 @@ describe('Layout', () => {
     expect(within(drawer).getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
     expect(within(drawer).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
   });
+
+  test('a new page takes the focus and names the tab', async () => {
+    const user = userEvent.setup();
+    renderLayout('admin');
+    expect(document.title).toBe('Dashboard · FlowCRM');
+    expect(screen.getByRole('main')).not.toHaveFocus();
+    await user.click(screen.getAllByRole('link', { name: 'Team' })[0]);
+    expect(await screen.findByText('Team page')).toBeInTheDocument();
+    expect(document.title).toBe('Team · FlowCRM');
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
 });

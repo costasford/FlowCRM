@@ -5,15 +5,18 @@ import { contactsAPI, dealsAPI, leasesAPI, maintenanceAPI, propertiesAPI } from 
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList } from '../hooks/usePagedList';
 import { useRecord } from '../hooks/useRecord';
+import { useReturnAddress } from '../hooks/useListAddress';
+import { usePageTitle } from '../hooks/usePageTitle';
 import {
   formatAddress, formatDate, formatMoney, errorMessage, CONTACT_TYPE_LABELS, LEASE_STATUS_LABELS, MAINTENANCE_STATUS_LABELS
 } from '../utils/format';
 import { CONTACT_TONES, LEASE_TONES, MAINTENANCE_TONES } from '../utils/tones';
 import Badge from '../components/common/Badge';
 import RecordLink from '../components/common/RecordLink';
-import { ActionError, BackLink, Detail, ListSection, RecordFallback, Section } from '../components/common/RecordPage';
+import { ActionError, BackLink, Detail, ListSection, RecordFallback, Section, StaleNotice } from '../components/common/RecordPage';
 import ActivitySection from '../components/activities/ActivitySection';
 import ContactFormModal from '../components/contacts/ContactFormModal';
+import LeasePrompt from '../components/deals/LeasePrompt';
 import NewDealModal from '../components/deals/NewDealModal';
 import StageSelect from '../components/deals/StageSelect';
 import LeaseTerm from '../components/leases/LeaseTerm';
@@ -70,7 +73,7 @@ const Maintenance = ({ contactId }) => {
             <p className="font-medium text-gray-900">{request.title}</p>
             <p className="text-gray-500">
               <RecordLink to="properties" record={request.property} />{request.unit ? ` · ${request.unit.label}` : ''}
-              {' · '}{request.vendorContactId === contactId ? 'hired for' : 'reported'} {formatDate(request.createdAt)}
+              {' · '}{request.vendorContactId === contactId ? 'hired as vendor' : 'reported by them'}{' · '}opened {formatDate(request.createdAt)}
             </p>
           </Row>
         ))}
@@ -79,12 +82,14 @@ const Maintenance = ({ contactId }) => {
   );
 };
 
-const Deals = ({ contact }) => {
+const Deals = ({ contact, onLeased }) => {
   const { ui } = usePermissions();
   const list = usePagedList(dealsAPI.getAll, { contactId: contact.id }, { key: 'deals', limit: LIMIT });
   const [adding, setAdding] = useState(false);
+  const [leasedDeal, setLeasedDeal] = useState(null); // added as Leased, so it needs a lease
   return (
     <>
+      <LeasePrompt deal={leasedDeal} onClose={() => setLeasedDeal(null)} onSaved={onLeased} />
       <ListSection id="deals" title="Deals" list={list} noun={['deal', 'deals']} empty="No deals yet."
         action={ui.canCreateDeals && (
           <button type="button" className="btn-secondary inline-flex items-center text-sm" onClick={() => setAdding(true)}>
@@ -101,7 +106,11 @@ const Deals = ({ contact }) => {
         </Rows>
       </ListSection>
       <NewDealModal isOpen={adding} preset={{ contactId: contact.id, contactName: contact.name }} onClose={() => setAdding(false)}
-        onSuccess={() => { setAdding(false); list.reload(); }} />
+        onSuccess={(deal) => {
+          setAdding(false);
+          setLeasedDeal(deal?.stage === 'leased' && ui.canManageLeases ? deal : null);
+          list.reload();
+        }} />
     </>
   );
 };
@@ -113,9 +122,12 @@ const ContactPage = ({ id }) => {
   const contact = loaded.record;
   const [editing, setEditing] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [leaseVersion, setLeaseVersion] = useState(0); // raising it reads the leases again
+  const listAddress = useReturnAddress('/contacts');
+  usePageTitle(contact?.name);
 
   const back = <BackLink to="/contacts">All contacts</BackLink>;
-  if (loaded.error || !contact) return <RecordFallback loaded={loaded} label="Loading contact" back={back} />;
+  if (loaded.missing || !contact) return <RecordFallback loaded={loaded} label="Loading contact" back={back} />;
 
   const canEdit = canEditRecord('contacts', contact);
   const canDelete = ui.canDeleteContacts && canEdit;
@@ -126,7 +138,7 @@ const ContactPage = ({ id }) => {
     setActionError('');
     try {
       await contactsAPI.delete(contact.id);
-      navigate('/contacts');
+      navigate(listAddress);
     } catch (error) {
       setActionError(errorMessage(error));
     }
@@ -135,6 +147,7 @@ const ContactPage = ({ id }) => {
   return (
     <div className="space-y-6">
       {back}
+      <StaleNotice loaded={loaded} />
 
       <div className="sm:flex sm:items-start sm:justify-between gap-4">
         <div className="min-w-0">
@@ -175,9 +188,10 @@ const ContactPage = ({ id }) => {
           </dl>
         </Section>
         <div className="lg:col-span-2 space-y-6 min-w-0">
-          <Leases contactId={contact.id} />
+          <Leases key={leaseVersion} contactId={contact.id} />
           <OwnedProperties contactId={contact.id} />
-          <Deals contact={contact} />
+          {/* A lease can turn a prospect into a tenant. */}
+          <Deals contact={contact} onLeased={() => { setLeaseVersion((version) => version + 1); loaded.reload(); }} />
           <Maintenance contactId={contact.id} />
           <TaskSection filter={{ contactId: contact.id }} preset={preset} hide="contact" />
           {/* A call, email or meeting changes when they were last contacted. */}
@@ -186,7 +200,7 @@ const ContactPage = ({ id }) => {
       </div>
 
       <ContactFormModal isOpen={editing} contact={contact} onClose={() => setEditing(false)}
-        onSaved={() => { setEditing(false); setActionError(''); loaded.reload(); }} />
+        onSaved={async () => { await loaded.reload(); setEditing(false); setActionError(''); }} />
     </div>
   );
 };

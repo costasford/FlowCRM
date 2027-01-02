@@ -19,7 +19,7 @@ const UnitFormModal = ({ isOpen, onClose, onSaved, property, unit = null }) => {
   const submit = async () => {
     if (unit) await unitsAPI.update(unit.id, form);
     else await unitsAPI.create({ ...form, propertyId: property.id });
-    onSaved();
+    await onSaved();
   };
 
   return (

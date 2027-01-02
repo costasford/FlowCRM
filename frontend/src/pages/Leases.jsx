@@ -4,6 +4,7 @@ import { PlusIcon, MagnifyingGlassIcon, DocumentTextIcon, ArrowDownTrayIcon } fr
 import { leasesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
 import { formatDate, formatMoney, todayISO, errorMessage, LEASE_STATUS_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { LEASE_TONES } from '../utils/tones';
@@ -40,14 +41,16 @@ const downloadRentRoll = (rows) => {
   URL.revokeObjectURL(link.href);
 };
 
+const FILTER_DEFAULTS = { view: 'leases', search: '', show: 'active' };
+
 /** The filters and results of the lease list. Lives in the page, so they survive a look at the rent roll. */
-const useLeaseList = () => {
-  const [filter, setFilter] = useState('active');
-  const [search, setSearch] = useState('');
+const useLeaseList = (kept) => {
+  const [filter, setFilter] = useState(FILTERS.some(({ id }) => id === kept.show) ? kept.show : FILTER_DEFAULTS.show);
+  const [search, setSearch] = useState(kept.search);
   const term = useDebounced(search);
   const { params } = FILTERS.find((candidate) => candidate.id === filter);
-  const list = usePagedList(leasesAPI.getAll, { ...params, search: term }, { key: 'leases' });
-  return { ...list, filter, setFilter, search, setSearch, searching: Boolean(term.trim()) };
+  const list = usePagedList(leasesAPI.getAll, { ...params, search: term }, { key: 'leases', startPage: kept.page });
+  return { ...list, filter, setFilter, search, setSearch, term, searching: Boolean(term.trim()) };
 };
 
 const LeaseList = ({ list, canManage, canDelete, onEdit }) => {
@@ -110,7 +113,7 @@ const LeaseList = ({ list, canManage, canDelete, onEdit }) => {
                     <tr key={lease.id}>
                       <th scope="row" className="py-3 pr-4 text-left font-medium"><RecordLink to="contacts" record={lease.tenant} /></th>
                       <td className="py-3 pr-4">
-                        <Link to={`/properties/${lease.unit?.property?.id}`} className="text-blue-600 hover:text-blue-800">{lease.unit?.property?.name}</Link>
+                        <RecordLink to="properties" record={lease.unit?.property} />
                         <span className="text-gray-600"> · {lease.unit?.label}</span>
                       </td>
                       <td className="py-3 pr-4 text-gray-600"><LeaseTerm lease={lease} /></td>
@@ -230,10 +233,12 @@ const RentRoll = ({ refreshKey }) => {
 
 const Leases = () => {
   const { ui } = usePermissions();
-  const [tab, setTab] = useState('leases');
+  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const [tab, setTab] = useState(kept.view);
   const [dialog, setDialog] = useState(null); // { lease } to edit, {} for a new one
   const [rentRollKey, setRentRollKey] = useState(0);
-  const list = useLeaseList();
+  const list = useLeaseList(kept);
+  useKeepInAddress({ view: tab, search: list.term, show: list.filter, page: list.page }, FILTER_DEFAULTS);
 
   const saved = () => {
     setDialog(null);
@@ -262,9 +267,9 @@ const Leases = () => {
         <button type="button" role="tab" aria-selected={tab === 'rent-roll'} className={tabClass(tab === 'rent-roll')} onClick={() => setTab('rent-roll')}>Rent roll</button>
       </div>
 
-      {tab === 'leases'
-        ? <LeaseList list={list} canManage={ui.canManageLeases} canDelete={ui.canDeleteLeases} onEdit={(lease) => setDialog({ lease })} />
-        : <RentRoll refreshKey={rentRollKey} />}
+      {tab === 'rent-roll'
+        ? <RentRoll refreshKey={rentRollKey} />
+        : <LeaseList list={list} canManage={ui.canManageLeases} canDelete={ui.canDeleteLeases} onEdit={(lease) => setDialog({ lease })} />}
 
       <LeaseFormModal isOpen={dialog !== null} lease={dialog?.lease || null} onClose={() => setDialog(null)} onSaved={saved} />
     </div>

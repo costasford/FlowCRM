@@ -7,7 +7,7 @@ const STAGES = ['inquiry', 'showing', 'application', 'approval', 'leased', 'lost
 
 // Where a deal is: the property, and the unit when one has been picked.
 const WHERE = [
-  { model: Property, as: 'property', attributes: ['id', 'name', 'city', 'state'] },
+  { model: Property, as: 'property', attributes: ['id', 'name', 'city', 'state', 'isActive'] },
   { model: Unit, as: 'unit', attributes: ['id', 'label', 'marketRent'] }
 ];
 const { authenticateToken, requirePermission } = require('../middleware/auth');
@@ -123,7 +123,7 @@ router.get('/', [
         {
           model: Contact,
           as: 'contact',
-          attributes: ['id', 'name', 'email', 'phone']
+          attributes: ['id', 'name', 'email', 'phone', 'isActive']
         },
         ...WHERE
       ],
@@ -163,7 +163,7 @@ router.get('/pipeline', async (req, res) => {
         {
           model: Contact,
           as: 'contact',
-          attributes: ['id', 'name', 'email']
+          attributes: ['id', 'name', 'email', 'isActive']
         },
         ...WHERE
       ],
@@ -358,17 +358,17 @@ router.put('/:id/stage', requirePermission('deals.edit'), [
   }
 });
 
-// DELETE /api/deals/:id - its tasks and activities stay, no longer tied to a
-// deal. The database would delete them too, and with them the record of calls
-// and meetings that also belongs to the contact.
+// DELETE /api/deals/:id - its tasks and activities stay, with the deal's
+// contact. The database would delete them too, and with them the record of calls
+// and meetings.
 router.delete('/:id', requirePermission('deals.delete'), [param('id').isUUID()], handle('delete deal', async (req, res) => {
-  const deal = await Deal.findByPk(req.params.id);
-  if (!deal) throw new HttpError(404, 'Deal not found');
-
   await sequelize.transaction(async (transaction) => {
     // Holding the deal stops a task or activity from being added to it midway.
-    await deal.reload({ transaction, lock: true });
+    const deal = await Deal.findByPk(req.params.id, { transaction, lock: true });
+    if (!deal) throw new HttpError(404, 'Deal not found');
     for (const model of [Task, Activity]) {
+      // One added before the deal had a prospect names nobody; it would be lost.
+      if (deal.contactId) await model.update({ contactId: deal.contactId }, { where: { dealId: deal.id, contactId: null }, transaction });
       await model.update({ dealId: null }, { where: { dealId: deal.id }, transaction });
     }
     await deal.destroy({ transaction });

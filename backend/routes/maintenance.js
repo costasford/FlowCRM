@@ -34,10 +34,10 @@ const requestValidation = [
 ];
 
 const details = [
-  { model: Property, as: 'property', attributes: ['id', 'name'] },
+  { model: Property, as: 'property', attributes: ['id', 'name', 'isActive'] },
   { model: Unit, as: 'unit', attributes: ['id', 'label'] },
-  { model: Contact, as: 'requestedBy', attributes: ['id', 'name', 'phone'] },
-  { model: Contact, as: 'vendor', attributes: ['id', 'name', 'phone', 'companyName'] },
+  { model: Contact, as: 'requestedBy', attributes: ['id', 'name', 'phone', 'isActive'] },
+  { model: Contact, as: 'vendor', attributes: ['id', 'name', 'phone', 'companyName', 'isActive'] },
   { model: User, as: 'assignedUser', attributes: ['id', 'name'] }
 ];
 

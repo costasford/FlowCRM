@@ -1,3 +1,4 @@
+import colors from 'tailwindcss/colors';
 import { 
   getPriorityColor, 
   getStageColor, 
@@ -10,16 +11,16 @@ import {
 describe('accessibleColors', () => {
   describe('getPriorityColor', () => {
     test('returns correct color for each priority level', () => {
-      expect(getPriorityColor('low')).toBe('bg-green-600 text-white border-green-700');
-      expect(getPriorityColor('medium')).toBe('bg-yellow-600 text-white border-yellow-700');
-      expect(getPriorityColor('high')).toBe('bg-orange-600 text-white border-orange-700');
+      expect(getPriorityColor('low')).toBe('bg-green-700 text-white border-green-800');
+      expect(getPriorityColor('medium')).toBe('bg-yellow-700 text-white border-yellow-800');
+      expect(getPriorityColor('high')).toBe('bg-orange-700 text-white border-orange-800');
       expect(getPriorityColor('urgent')).toBe('bg-red-600 text-white border-red-700');
     });
 
     test('returns default color for unknown priority', () => {
-      expect(getPriorityColor('unknown')).toBe('bg-yellow-600 text-white border-yellow-700');
-      expect(getPriorityColor('')).toBe('bg-yellow-600 text-white border-yellow-700');
-      expect(getPriorityColor(null)).toBe('bg-yellow-600 text-white border-yellow-700');
+      expect(getPriorityColor('unknown')).toBe('bg-yellow-700 text-white border-yellow-800');
+      expect(getPriorityColor('')).toBe('bg-yellow-700 text-white border-yellow-800');
+      expect(getPriorityColor(null)).toBe('bg-yellow-700 text-white border-yellow-800');
     });
   });
 
@@ -27,9 +28,9 @@ describe('accessibleColors', () => {
     test('returns correct color for each stage', () => {
       expect(getStageColor('inquiry')).toBe('bg-gray-600 text-white border-gray-700');
       expect(getStageColor('showing')).toBe('bg-blue-600 text-white border-blue-700');
-      expect(getStageColor('application')).toBe('bg-yellow-600 text-white border-yellow-700');
-      expect(getStageColor('approval')).toBe('bg-orange-600 text-white border-orange-700');
-      expect(getStageColor('leased')).toBe('bg-green-600 text-white border-green-700');
+      expect(getStageColor('application')).toBe('bg-yellow-700 text-white border-yellow-800');
+      expect(getStageColor('approval')).toBe('bg-orange-700 text-white border-orange-800');
+      expect(getStageColor('leased')).toBe('bg-green-700 text-white border-green-800');
       expect(getStageColor('lost')).toBe('bg-red-600 text-white border-red-700');
     });
 
@@ -41,11 +42,11 @@ describe('accessibleColors', () => {
   describe('getActivityColor', () => {
     test('returns correct color for each activity type', () => {
       expect(getActivityColor('call')).toBe('bg-blue-600 text-white border-blue-700');
-      expect(getActivityColor('email')).toBe('bg-green-600 text-white border-green-700');
+      expect(getActivityColor('email')).toBe('bg-green-700 text-white border-green-800');
       expect(getActivityColor('meeting')).toBe('bg-purple-600 text-white border-purple-700');
       expect(getActivityColor('note')).toBe('bg-gray-600 text-white border-gray-700');
-      expect(getActivityColor('task')).toBe('bg-orange-600 text-white border-orange-700');
-      expect(getActivityColor('appointment')).toBe('bg-yellow-600 text-white border-yellow-700');
+      expect(getActivityColor('task')).toBe('bg-orange-700 text-white border-orange-800');
+      expect(getActivityColor('appointment')).toBe('bg-yellow-700 text-white border-yellow-800');
     });
 
     test('returns default color for unknown activity type', () => {
@@ -90,6 +91,21 @@ describe('accessibleColors', () => {
       expect(getStageColor('showing')).toContain('border-');
       expect(getActivityColor('call')).toContain('border-');
       expect(getPriorityColorLight('high')).toContain('border-');
+    });
+  });
+
+  test('white text on every badge meets WCAG AA (4.5:1)', () => {
+    const channel = (value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    const luminance = (hex) => [0.2126, 0.7152, 0.0722]
+      .reduce((sum, weight, i) => sum + weight * channel(parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255), 0);
+    const badges = [
+      ...['low', 'medium', 'high', 'urgent'].map(getPriorityColor),
+      ...['inquiry', 'showing', 'application', 'approval', 'leased', 'lost'].map(getStageColor),
+      ...['call', 'email', 'meeting', 'note', 'task', 'appointment'].map(getActivityColor)
+    ];
+    badges.forEach((classes) => {
+      const [, name, shade] = classes.match(/bg-(\w+)-(\d+) text-white/);
+      expect([classes, 1.05 / (luminance(colors[name][shade]) + 0.05) >= 4.5]).toEqual([classes, true]);
     });
   });
 });

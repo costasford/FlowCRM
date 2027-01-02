@@ -5,6 +5,8 @@ import DealList from '../components/deals/DealList';
 import NewDealModal from '../components/deals/NewDealModal';
 import LeasePrompt from '../components/deals/LeasePrompt';
 import { usePermissions } from '../hooks/usePermissions';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
+import { DEAL_FILTER_DEFAULTS } from '../components/deals/dealFilters';
 
 const VIEWS = [
   { id: 'board', label: 'Board view', icon: Squares2X2Icon },
@@ -13,8 +15,10 @@ const VIEWS = [
 
 const Deals = () => {
   const { ui } = usePermissions();
-  const [view, setView] = useState('board');
-  const [filters, setFilters] = useState({ search: '', stage: '' });
+  const kept = useAddressFilters(DEAL_FILTER_DEFAULTS);
+  const [view, setView] = useState(kept.view === 'list' ? 'list' : 'board');
+  const [filters, setFilters] = useState({ search: kept.search, stage: kept.stage });
+  const [startPage, setStartPage] = useState(kept.page); // where the list opens
   const [showNewDeal, setShowNewDeal] = useState(false);
   // Each view loads its own deals when it appears. Raising its number starts
   // it afresh: the board after any change, the list after a deal is added,
@@ -23,6 +27,9 @@ const Deals = () => {
   const [listVersion, setListVersion] = useState(0);
   // A deal that just reached Leased: offer to write its lease.
   const [leasedDeal, setLeasedDeal] = useState(null);
+
+  // The list keeps its own address, because it knows the page.
+  useKeepInAddress(view === 'board' ? filters : null, DEAL_FILTER_DEFAULTS);
 
   const reloadBoard = () => setBoardVersion((version) => version + 1);
 
@@ -42,7 +49,7 @@ const Deals = () => {
           <div className="flex bg-gray-100 rounded-lg p-1" role="group" aria-label="View">
             {VIEWS.map(({ id, label, icon: Icon }) => (
               <button
-                key={id} type="button" title={label} aria-label={label} aria-pressed={view === id} onClick={() => setView(id)}
+                key={id} type="button" title={label} aria-label={label} aria-pressed={view === id} onClick={() => { setView(id); setStartPage(1); }}
                 className={`p-2 rounded-md transition-colors ${view === id ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
@@ -64,7 +71,7 @@ const Deals = () => {
         <KanbanBoard key={boardVersion} canEdit={ui.canEditDeals} onStageChange={noteStageChange} />
       ) : (
         <DealList
-          key={listVersion} filters={filters} onFilters={setFilters}
+          key={listVersion} startPage={startPage} filters={filters} onFilters={setFilters}
           onStageChange={noteStageChange}
           onDeleted={(deal) => setLeasedDeal((current) => (current?.id === deal.id ? null : current))}
           onChanged={reloadBoard}
@@ -78,6 +85,7 @@ const Deals = () => {
           setShowNewDeal(false);
           if (deal?.stage === 'leased') noteStageChange(deal, 'leased');
           reloadBoard();
+          setStartPage(1);
           setListVersion((version) => version + 1);
         }}
       />

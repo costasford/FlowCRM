@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { CurrencyDollarIcon, MagnifyingGlassIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { dealsAPI } from '../../utils/api';
 import { usePagedList, useDebounced } from '../../hooks/usePagedList';
+import { useKeepInAddress } from '../../hooks/useListAddress';
 import { usePermissions } from '../../hooks/usePermissions';
 import { DEAL_STAGES, errorMessage, formatDate, formatMoney } from '../../utils/format';
 import { Spinner, LoadError, EmptyState } from '../common/Loading';
 import RecordLink from '../common/RecordLink';
 import { ActionError } from '../common/RecordPage';
 import Pagination from '../common/Pagination';
+import { DEAL_FILTER_DEFAULTS } from './dealFilters';
 import NewDealModal from './NewDealModal';
 import StageSelect from './StageSelect';
 
@@ -16,14 +18,15 @@ const HEADING = 'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase
 /**
  * The pipeline as a searchable table, with the edit form.
  *  - `filters`, `onFilters`: { search, stage }, kept by the page so they
- *    survive a visit to the board.
+ *    survive a visit to the board; `startPage`, the page to open at.
  *  - `onStageChange(deal, stage)`: after a stage was saved here.
  *  - `onDeleted(deal)`, `onChanged()`: after a delete; after any change at all.
  */
-const DealList = ({ filters, onFilters, onStageChange, onDeleted, onChanged }) => {
+const DealList = ({ filters, startPage, onFilters, onStageChange, onDeleted, onChanged }) => {
   const { ui } = usePermissions();
   const search = useDebounced(filters.search);
-  const list = usePagedList(dealsAPI.getAll, { search, stage: filters.stage }, { key: 'deals' });
+  const list = usePagedList(dealsAPI.getAll, { search, stage: filters.stage }, { key: 'deals', startPage });
+  useKeepInAddress({ view: 'list', search, stage: filters.stage, page: list.page }, DEAL_FILTER_DEFAULTS);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(null); // { id, stage } while a change is being saved
   const [actionError, setActionError] = useState('');

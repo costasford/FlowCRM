@@ -4,9 +4,9 @@
 export const getPriorityColor = (priority) => {
   const colors = {
     // Darker backgrounds with white text for better contrast
-    low: 'bg-green-600 text-white border-green-700',
-    medium: 'bg-yellow-600 text-white border-yellow-700', 
-    high: 'bg-orange-600 text-white border-orange-700',
+    low: 'bg-green-700 text-white border-green-800',
+    medium: 'bg-yellow-700 text-white border-yellow-800', 
+    high: 'bg-orange-700 text-white border-orange-800',
     urgent: 'bg-red-600 text-white border-red-700',
   };
   return colors[priority] || colors.medium;
@@ -17,9 +17,9 @@ export const getStageColor = (stage) => {
     // Darker backgrounds with white text for better contrast
     inquiry: 'bg-gray-600 text-white border-gray-700',
     showing: 'bg-blue-600 text-white border-blue-700',
-    application: 'bg-yellow-600 text-white border-yellow-700',
-    approval: 'bg-orange-600 text-white border-orange-700',
-    leased: 'bg-green-600 text-white border-green-700',
+    application: 'bg-yellow-700 text-white border-yellow-800',
+    approval: 'bg-orange-700 text-white border-orange-800',
+    leased: 'bg-green-700 text-white border-green-800',
     lost: 'bg-red-600 text-white border-red-700',
   };
   return colors[stage] || colors.inquiry;
@@ -29,11 +29,11 @@ export const getActivityColor = (type) => {
   const colors = {
     // Darker backgrounds with white text for better contrast
     call: 'bg-blue-600 text-white border-blue-700',
-    email: 'bg-green-600 text-white border-green-700',
+    email: 'bg-green-700 text-white border-green-800',
     meeting: 'bg-purple-600 text-white border-purple-700',
     note: 'bg-gray-600 text-white border-gray-700',
-    task: 'bg-orange-600 text-white border-orange-700',
-    appointment: 'bg-yellow-600 text-white border-yellow-700',
+    task: 'bg-orange-700 text-white border-orange-800',
+    appointment: 'bg-yellow-700 text-white border-yellow-800',
   };
   return colors[type] || colors.note;
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import DealDetail from '../../pages/DealDetail';
 import * as api from '../../utils/api';
@@ -97,6 +97,60 @@ describe('Deal page', () => {
       unitId: 'u1', tenantContactId: 'c1', tenantName: 'Dana Whitfield', rentAmount: '1850.00'
     });
     expect(screen.queryByText(/is marked Leased/)).not.toBeInTheDocument();
+  });
+
+  test('a lease offered after an edit is filled in from the edited deal', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const moved = { stage: 'leased', status: 'won', unitId: 'u2', unit: { id: 'u2', label: '4B', marketRent: '2500.00' } };
+    api.dealsAPI.update.mockResolvedValue({ deal: deal(moved) });
+    let answer;
+    api.dealsAPI.getById.mockReturnValue(new Promise((resolve) => { answer = () => resolve({ deal: deal(moved) }); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save deal' }));
+    await waitFor(() => expect(api.dealsAPI.getById).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/is marked Leased/)).not.toBeInTheDocument();
+    await act(async () => answer());
+    fireEvent.click(await screen.findByRole('button', { name: 'Create lease' }));
+    expect(JSON.parse(screen.getByTestId('lease-preset').textContent)).toMatchObject({ unitId: 'u2', rentAmount: '2500.00' });
+  });
+
+  test('a deleted prospect is not offered as the tenant', async () => {
+    const gone = { contact: { id: 'c1', name: 'Dana Whitfield', isActive: false } };
+    serve(gone);
+    renderPage();
+    await stage();
+    serve({ ...gone, stage: 'leased' });
+    await pickStage('leased');
+    fireEvent.click(await screen.findByRole('button', { name: 'Create lease' }));
+    const preset = JSON.parse(screen.getByTestId('lease-preset').textContent);
+    expect(preset).toEqual({ unitId: 'u1', tenantContactId: '', rentAmount: '1850.00' });
+  });
+
+  test('a saved change whose refresh fails keeps the page, and can be refreshed', async () => {
+    renderPage();
+    await stage();
+    api.dealsAPI.getById.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    await pickStage('showing');
+    expect(await screen.findByRole('alert')).toHaveTextContent('this page may be out of date');
+    expect(screen.getByRole('heading', { name: 'Dana at 3A' })).toBeInTheDocument();
+    serve({ stage: 'showing' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(async () => expect(await stage()).toHaveValue('showing'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('a deal without a property or unit shows a dash for each', async () => {
+    serve({ propertyId: null, property: null, unitId: null, unit: null });
+    renderPage();
+    await stage();
+    ['Property', 'Unit'].forEach((label) => expect(screen.getByText(label).nextSibling).toHaveTextContent(/^—$/));
+  });
+
+  test('a deleted property has no link', async () => {
+    serve({ property: { id: 'p1', name: 'Harbor View', isActive: false } });
+    renderPage();
+    expect(await screen.findByText('Harbor View (deleted)')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Harbor/ })).not.toBeInTheDocument();
   });
 
   test('editing a deal that was already Leased does not offer a lease again', async () => {

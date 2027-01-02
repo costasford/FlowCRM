@@ -32,9 +32,9 @@ const details = [
     model: Unit,
     as: 'unit',
     attributes: ['id', 'label', 'propertyId', 'marketRent'],
-    include: [{ model: Property, as: 'property', attributes: ['id', 'name', 'type', 'city', 'state'] }]
+    include: [{ model: Property, as: 'property', attributes: ['id', 'name', 'type', 'city', 'state', 'isActive'] }]
   },
-  { model: Contact, as: 'tenant', attributes: ['id', 'name', 'email', 'phone'] }
+  { model: Contact, as: 'tenant', attributes: ['id', 'name', 'email', 'phone', 'isActive'] }
 ];
 
 /** Nobody can move into a unit that was removed, or whose property was. */

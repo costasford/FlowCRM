@@ -14,7 +14,7 @@ const EMPTY = {
  * Create or edit a deal: one prospect's interest in a property or unit.
  *  - `editDeal`: edit this deal.
  *  - `preset`: for a new deal, start with { contactId, contactName }.
- *  - `onSuccess(deal)`: gets the deal as it was saved.
+ *  - `onSuccess(deal)`: gets the deal as it was saved. The form stays busy until it is done.
  */
 const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null, preset = null }) => {
   const [form, setForm] = useState(EMPTY);
@@ -29,10 +29,11 @@ const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null, preset = nu
           closeDate: editDeal.closeDate || '', contactId: editDeal.contactId || '', propertyId: editDeal.propertyId || '', unitId: editDeal.unitId || ''
         }
       : { ...EMPTY, contactId: preset?.contactId || '' });
-    // `preset` is read once, when the dialog opens. Callers build it inline, so
-    // depending on it would reset the form on every render.
+    // Both are read once, when the dialog opens. Callers build `preset` inline,
+    // and a page may read its deal again while this is open; neither may undo
+    // what was typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editDeal]);
+  }, [isOpen, editDeal?.id]);
 
   // The unit list follows the chosen property.
   useEffect(() => {
@@ -72,7 +73,7 @@ const NewDealModal = ({ isOpen, onClose, onSuccess, editDeal = null, preset = nu
     const status = { leased: 'won', lost: 'lost' }[form.stage] || (editDeal?.status === 'on_hold' ? 'on_hold' : 'open');
     const data = { ...form, status };
     const saved = editDeal ? await dealsAPI.update(editDeal.id, data) : await dealsAPI.create(data);
-    onSuccess(saved?.deal);
+    await onSuccess(saved?.deal);
   };
 
   return (

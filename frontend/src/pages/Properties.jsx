@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { PlusIcon, MagnifyingGlassIcon, BuildingOfficeIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 import { propertiesAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
 import { formatAddress, formatMoney, PROPERTY_TYPE_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { PROPERTY_TONES } from '../utils/tones';
@@ -11,14 +12,19 @@ import { Spinner, LoadError, EmptyState, OccupancyBar } from '../components/comm
 import Pagination from '../components/common/Pagination';
 import PropertyFormModal from '../components/properties/PropertyFormModal';
 
+const FILTER_DEFAULTS = { search: '', type: '' };
+
 const Properties = () => {
   const { ui } = usePermissions();
-  const [search, setSearch] = useState('');
-  const [type, setType] = useState('');
+  const location = useLocation();
+  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const [search, setSearch] = useState(kept.search);
+  const [type, setType] = useState(kept.type);
   const [showForm, setShowForm] = useState(false);
 
   const term = useDebounced(search);
-  const list = usePagedList(propertiesAPI.getAll, { search: term, type }, { key: 'properties', limit: 24 });
+  const list = usePagedList(propertiesAPI.getAll, { search: term, type }, { key: 'properties', limit: 24, startPage: kept.page });
+  useKeepInAddress({ search: term, type, page: list.page }, FILTER_DEFAULTS);
   const filtered = Boolean(term.trim() || type);
 
   return (
@@ -63,7 +69,7 @@ const Properties = () => {
           <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {list.items.map((property) => (
               <li key={property.id}>
-                <Link to={`/properties/${property.id}`} className="card block h-full hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
+                <Link to={`/properties/${property.id}`} state={{ from: location.pathname + location.search }} className="card block h-full hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow">
                   <div className="flex items-start justify-between gap-3">
                     <h2 className="text-lg font-semibold text-gray-900">{property.name}</h2>
                     <Badge tone={PROPERTY_TONES[property.type]}>{PROPERTY_TYPE_LABELS[property.type]}</Badge>

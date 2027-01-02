@@ -8,8 +8,9 @@ import { errorMessage } from '../utils/format';
  *
  * `missing` means there is no such record, so trying again is pointless.
  * `reload` resolves to the fresh record, or to null if it could not be read;
- * the page keeps showing the old one meanwhile. `fetchRecord` must be a stable
- * function, such as a method of an API object.
+ * the old one stays, so a page that already has a record keeps showing it, with
+ * `error` set if it may be out of date. `fetchRecord` must be a stable function,
+ * such as a method of an API object.
  */
 export const useRecord = (fetchRecord, id, { key }) => {
   const [record, setRecord] = useState(null);

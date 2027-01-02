@@ -4,16 +4,19 @@ import LeaseFormModal from '../leases/LeaseFormModal';
 /**
  * Offers to write the lease of `deal`, which has just reached Leased, with its
  * unit, tenant and rent filled in. Shows nothing while `deal` is null.
- * `onClose` runs when the offer is taken or turned down.
+ * `onClose` runs when the offer is taken or turned down, `onSaved` once there is
+ * a lease.
  */
-const LeasePrompt = ({ deal, onClose }) => {
+const LeasePrompt = ({ deal, onClose, onSaved }) => {
   const [preset, setPreset] = useState(null);
 
   const accept = () => {
+    // A deleted prospect cannot be a tenant.
+    const tenant = deal.contact?.isActive === false ? null : deal.contact;
     setPreset({
       unitId: deal.unitId || '',
-      tenantContactId: deal.contactId || '',
-      tenantName: deal.contact?.name,
+      tenantContactId: tenant?.id || '',
+      tenantName: tenant?.name,
       rentAmount: deal.unit?.marketRent ?? ''
     });
     onClose();
@@ -32,7 +35,7 @@ const LeasePrompt = ({ deal, onClose }) => {
           </div>
         </div>
       )}
-      <LeaseFormModal isOpen={preset !== null} preset={preset} onClose={() => setPreset(null)} onSaved={() => setPreset(null)} />
+      <LeaseFormModal isOpen={preset !== null} preset={preset} onClose={() => setPreset(null)} onSaved={() => { setPreset(null); onSaved?.(); }} />
     </>
   );
 };

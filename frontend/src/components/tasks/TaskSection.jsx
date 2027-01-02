@@ -26,8 +26,11 @@ const TaskSection = ({ filter, preset, hide }) => {
             <PlusIcon className="h-4 w-4 mr-2" aria-hidden="true" />New task
           </button>
         )}>
-        {actionError && <div className="mb-2"><ActionError>{actionError}</ActionError></div>}
-        <TaskItems tasks={list.items} heading="h3" hide={hide} onEdit={(task) => setDialog({ task })} onChanged={list.reload} onError={setActionError} />
+        {actionError && <div className="mb-6"><ActionError>{actionError}</ActionError></div>}
+        {/* The rows' own padding would leave a gap at both ends of the card. */}
+        <div className="-my-4">
+          <TaskItems tasks={list.items} heading="h3" hide={hide} onEdit={(task) => setDialog({ task })} onChanged={list.reload} onError={setActionError} />
+        </div>
       </ListSection>
       <TaskFormModal isOpen={dialog !== null} task={dialog?.task || null} preset={preset} onClose={() => setDialog(null)}
         onSaved={() => { setDialog(null); setActionError(''); list.reload(); }} />

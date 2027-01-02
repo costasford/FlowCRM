@@ -151,7 +151,7 @@ router.get('/', [
         {
           model: Contact,
           as: 'contact',
-          attributes: ['id', 'name', 'email']
+          attributes: ['id', 'name', 'email', 'isActive']
         },
         {
           model: Deal,

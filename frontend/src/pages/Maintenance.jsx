@@ -3,6 +3,7 @@ import { PlusIcon, MagnifyingGlassIcon, WrenchScrewdriverIcon, PencilIcon, Trash
 import { maintenanceAPI, unitsAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
 import { formatDate, formatMoney, errorMessage, PRIORITY_LABELS, MAINTENANCE_STATUS_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { PRIORITY_TONES, MAINTENANCE_TONES } from '../utils/tones';
@@ -87,17 +88,21 @@ const FILTERS = [
   { id: '', label: 'All' },
 ];
 
+const FILTER_DEFAULTS = { search: '', status: 'active' };
+
 const Maintenance = () => {
   const { ui, hasPermission } = usePermissions();
   const canCreate = hasPermission('maintenance.create');
-  const [filter, setFilter] = useState('active');
-  const [search, setSearch] = useState('');
+  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const [filter, setFilter] = useState(kept.status);
+  const [search, setSearch] = useState(kept.search);
   const [actionError, setActionError] = useState('');
   const [dialog, setDialog] = useState(null); // { request } to edit, {} for a new one
 
   const term = useDebounced(search);
   const searching = Boolean(term.trim());
-  const list = usePagedList(maintenanceAPI.getAll, { status: filter, search: term }, { key: 'requests' });
+  const list = usePagedList(maintenanceAPI.getAll, { status: filter, search: term }, { key: 'requests', startPage: kept.page });
+  useKeepInAddress({ search: term, status: filter, page: list.page }, FILTER_DEFAULTS);
 
   const change = async (action) => {
     setActionError('');

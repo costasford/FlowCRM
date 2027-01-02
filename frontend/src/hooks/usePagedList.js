@@ -18,7 +18,7 @@ export const useDebounced = (value, delay = 250) => {
  *   list.items, list.pagination, list.setPage, list.loading, list.error, list.reload
  *
  * Empty filters are left out of the request. Changing a filter goes back to
- * page 1. Until new results arrive the old ones stay, so `loading` is only
+ * page 1; `startPage` is where the first filters start. Until new results arrive the old ones stay, so `loading` is only
  * true before the first answer. If the last row of the last page is removed,
  * the list steps back a page instead of showing an empty one.
  *
@@ -27,13 +27,13 @@ export const useDebounced = (value, delay = 250) => {
  *
  * `fetchPage` must be a stable function, such as a method of an API object.
  */
-export const usePagedList = (fetchPage, filters, { key, limit = 20 }) => {
+export const usePagedList = (fetchPage, filters, { key, limit = 20, startPage = 1 }) => {
   const filterKey = JSON.stringify(Object.fromEntries(Object.entries(filters)
     .map(([name, value]) => [name, typeof value === 'string' ? value.trim() : value])
     .filter(([, value]) => value !== '' && value !== null && value !== undefined)));
 
   // The page belongs to the filters it was chosen under; others start at 1.
-  const [position, setPosition] = useState({ filterKey, page: 1 });
+  const [position, setPosition] = useState({ filterKey, page: startPage });
   const page = position.filterKey === filterKey ? position.page : 1;
   const setPage = useCallback((next) => setPosition({ filterKey, page: next }), [filterKey]);
 

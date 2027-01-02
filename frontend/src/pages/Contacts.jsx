@@ -3,6 +3,7 @@ import { PlusIcon, MagnifyingGlassIcon, UsersIcon } from '@heroicons/react/24/ou
 import { contactsAPI } from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import { usePagedList, useDebounced } from '../hooks/usePagedList';
+import { useAddressFilters, useKeepInAddress } from '../hooks/useListAddress';
 import { errorMessage, CONTACT_TYPE_LABELS } from '../utils/format';
 import Badge from '../components/common/Badge';
 import { CONTACT_TONES } from '../utils/tones';
@@ -12,15 +13,19 @@ import RecordLink from '../components/common/RecordLink';
 import { ActionError } from '../components/common/RecordPage';
 import ContactFormModal from '../components/contacts/ContactFormModal';
 
+const FILTER_DEFAULTS = { search: '', type: '' };
+
 const Contacts = () => {
   const { ui, canEditRecord } = usePermissions();
-  const [search, setSearch] = useState('');
-  const [type, setType] = useState('');
+  const kept = useAddressFilters(FILTER_DEFAULTS);
+  const [search, setSearch] = useState(kept.search);
+  const [type, setType] = useState(kept.type);
   const [actionError, setActionError] = useState('');
   const [dialog, setDialog] = useState(null); // { contact } to edit, {} for a new one
 
   const term = useDebounced(search);
-  const list = usePagedList(contactsAPI.getAll, { search: term, type }, { key: 'contacts' });
+  const list = usePagedList(contactsAPI.getAll, { search: term, type }, { key: 'contacts', startPage: kept.page });
+  useKeepInAddress({ search: term, type, page: list.page }, FILTER_DEFAULTS);
   const filtered = Boolean(term.trim() || type);
 
   const canEdit = (contact) => canEditRecord('contacts', contact);

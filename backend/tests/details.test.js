@@ -85,3 +85,43 @@ test('deleting a deal keeps its tasks and history, on the contact', async () => 
     expect(kept).toMatchObject({ contactId: dana.id, dealId: null });
   }
 });
+
+test('work logged before a deal had a prospect goes to the prospect it got', async () => {
+  const deal = await db.Deal.create({ title: 'Studio', contactId: dana.id });
+  const call = await db.Activity.create({ type: 'call', summary: 'Who was this?', dealId: deal.id });
+  const other = await db.Activity.create({ type: 'call', summary: 'Asked the vendor', dealId: deal.id, contactId: vic.id });
+  await api().delete(`/api/deals/${deal.id}`).set(team.manager.auth);
+  await call.reload();
+  await other.reload();
+  expect([call.contactId, other.contactId]).toEqual([dana.id, vic.id]);
+});
+
+test('two deletes of one deal at once: one succeeds, the other finds nothing', async () => {
+  const deal = await db.Deal.create({ title: 'Studio' });
+  const remove = () => api().delete(`/api/deals/${deal.id}`).set(team.manager.auth);
+  const answers = await Promise.all([remove(), remove(), remove()]);
+  expect(answers.map((answer) => answer.status).sort()).toEqual([200, 404, 404]);
+});
+
+test('lists say when the person or building they name was deleted', async () => {
+  const property = await db.Property.create({ name: 'Mill Court' });
+  const unit = await db.Unit.create({ label: '1A', propertyId: property.id });
+  const links = { contactId: dana.id, propertyId: property.id };
+  await db.Deal.create({ title: 'Old deal', stage: 'lost', status: 'lost', ...links });
+  await db.Task.create({ title: 'Old task', contactId: dana.id, assignedUserId: team.agent.user.id });
+  await db.Activity.create({ type: 'call', summary: 'Old call', contactId: dana.id });
+  await db.Lease.create({ unitId: unit.id, tenantContactId: dana.id, status: 'ended', startDate: '2025-01-01', endDate: '2025-12-31', rentAmount: 1000 });
+  await db.MaintenanceRequest.create({ title: 'Old job', status: 'completed', propertyId: property.id, requestedByContactId: dana.id, vendorContactId: vic.id });
+
+  const flags = async () => {
+    const rows = async (path, key) => (await get(`/api/${path}`)).body[key][0];
+    const [deal, task, activity, lease, request] = await Promise.all([
+      rows('deals', 'deals'), rows('tasks', 'tasks'), rows('activities', 'activities'), rows('leases', 'leases'), rows('maintenance', 'requests')
+    ]);
+    return [deal.contact, deal.property, task.contact, activity.contact, lease.tenant, lease.unit.property, request.property, request.requestedBy, request.vendor]
+      .map((record) => record.isActive);
+  };
+  expect(await flags()).toEqual(Array(9).fill(true));
+  await Promise.all([dana, vic, property].map((record) => record.update({ isActive: false })));
+  expect(await flags()).toEqual(Array(9).fill(false));
+});

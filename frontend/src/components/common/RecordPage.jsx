@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeftIcon } from '@heroicons/react/24/outline';
 import { Spinner, LoadError } from './Loading';
 import Pagination from './Pagination';
+import { useReturnAddress } from '../../hooks/useListAddress';
 
 // The pieces a page about one record is built from.
 
@@ -16,13 +17,14 @@ export const ActionError = ({ children }) => (
   ) : null
 );
 
+/** Back to the list at `to`, with the filters it had. */
 export const BackLink = ({ to, children }) => (
-  <Link to={to} className="inline-flex items-center text-sm text-blue-600 hover:text-blue-800">
+  <Link to={useReturnAddress(to)} className="inline-flex items-center text-sm text-blue-600 hover:text-blue-800">
     <ArrowLeftIcon className="h-4 w-4 mr-1" aria-hidden="true" />{children}
   </Link>
 );
 
-/** What to show instead of the page while `loaded` (from useRecord) has no record, or could not read it. */
+/** What to show instead of the page while `loaded` (from useRecord) has no record, or has learned that it is gone. */
 export const RecordFallback = ({ loaded, label, back }) => (
   loaded.error ? (
     <div className="space-y-4">
@@ -30,6 +32,16 @@ export const RecordFallback = ({ loaded, label, back }) => (
       <LoadError message={loaded.error} onRetry={loaded.missing ? undefined : loaded.reload} />
     </div>
   ) : <Spinner label={label} />
+);
+
+/** Says so when a record already on the page could not be read again. */
+export const StaleNotice = ({ loaded }) => (
+  loaded.error ? (
+    <div role="alert" className="bg-yellow-50 border border-yellow-200 text-yellow-900 px-4 py-3 rounded-lg text-sm">
+      The latest details could not be loaded, so this page may be out of date.{' '}
+      <button type="button" className="font-medium underline" onClick={loaded.reload}>Try again</button>
+    </div>
+  ) : null
 );
 
 /** One row of a definition list. */

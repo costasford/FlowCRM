@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Outlet, Link, useLocation } from 'react-router-dom';
+import React, { Fragment, useState, useEffect, useRef } from 'react';
+import { Outlet, Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import { PERMISSIONS } from '../../utils/permissions';
 import ThemeToggle from '../common/ThemeToggle';
 import {
@@ -142,6 +143,23 @@ const ProfileMenu = ({ buttonClass, panelClass, children }) => {
   );
 };
 
+const sectionName = (pathname) => (
+  pathname.startsWith('/account') ? 'Account settings'
+    : navigation.find(({ to }) => to !== '/' && pathname.startsWith(to))?.name || 'Dashboard'
+);
+
+/**
+ * Changes each time the person goes somewhere, also to the page they are on
+ * with other filters. A list replacing its own address is not a visit.
+ */
+const useVisit = () => {
+  const { key } = useLocation();
+  const type = useNavigationType();
+  const [visit, setVisit] = useState(key);
+  if (type !== 'REPLACE' && visit !== key) setVisit(key);
+  return visit;
+};
+
 const Layout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user } = useAuth();
@@ -149,10 +167,20 @@ const Layout = () => {
   const openButtonRef = useRef(null);
   const mainRef = useRef(null);
   const { pathname } = useLocation();
+  const visit = useVisit();
 
-  // The page area scrolls, not the window, and stays in place between pages. A
-  // record opened from far down a list would otherwise start halfway down.
-  useEffect(() => { mainRef.current.scrollTop = 0; }, [pathname]);
+  // A page about one record puts that record's name here once it is loaded.
+  usePageTitle(sectionName(pathname));
+
+  // A new page starts at its top, and the keyboard starts there too: the link
+  // that was followed is gone, which would leave a screen reader silent.
+  const shownPath = useRef(pathname);
+  useEffect(() => {
+    if (shownPath.current === pathname) return;
+    shownPath.current = pathname;
+    document.documentElement.scrollTop = 0;
+    mainRef.current.focus({ preventScroll: true });
+  }, [pathname]);
 
   // While the mobile menu is open, focus stays inside it; Escape closes it, and
   // closing it returns focus to the button that opened it. It also closes when the
@@ -274,10 +302,10 @@ const Layout = () => {
         </div>
 
         {/* Page content */}
-        <main ref={mainRef} className="flex-1 relative overflow-y-auto focus:outline-none" role="main" aria-label="Main content">
+        <main ref={mainRef} tabIndex={-1} className="flex-1 relative overflow-y-auto focus:outline-none" role="main" aria-label="Main content">
           <div className="py-6">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <Outlet />
+              <Fragment key={visit}><Outlet /></Fragment>
             </div>
           </div>
         </main>
